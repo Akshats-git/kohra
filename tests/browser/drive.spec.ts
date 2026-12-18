@@ -54,6 +54,20 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await guest.getByRole('dialog').getByRole('button', { name: 'Join room' }).tap()
   await expect(guest.getByText("You're connected")).toBeVisible()
   const third = await browser.newPage({ viewport: { width: 335, height: 620 } })
+  const highwayLoads: string[] = []
+  third.on('request', (request) => {
+    if (request.url().includes('/highway-') || request.url().includes('/three-'))
+      highwayLoads.push(request.url())
+  })
+  await third.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = new Proxy(original, {
+      apply(target, canvas, args) {
+        if (args[0] === 'webgl2') document.documentElement.dataset.webgl = 'requested'
+        return Reflect.apply(target, canvas, args)
+      },
+    })
+  })
   await third.goto('/?room=' + code)
   await expect(third.getByRole('alert')).toContainText('already')
   await page.getByText('Start drive').click()
@@ -82,6 +96,12 @@ test('co-op host, code and link join, navigator control and shared crash', async
   expect(requests).toEqual([{ speed: 70 / 3.6, visibility: 40, reaction: null }])
   await page.getByLabel('Main menu').click()
   await expect(third.getByRole('alert')).toContainText('closed')
+  expect(highwayLoads).toEqual([])
+  await expect(third.locator('html')).not.toHaveAttribute('data-webgl', 'requested')
+  await third.getByLabel('Close room').click()
+  await expect(third.getByText('Drive solo')).toBeEnabled()
+  await expect(third.locator('html')).toHaveAttribute('data-webgl', 'requested')
+  expect(highwayLoads.length).toBeGreaterThan(0)
   await third.close()
 })
 

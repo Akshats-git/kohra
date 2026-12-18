@@ -17,7 +17,6 @@ import {
   Radio,
 } from 'lucide-react'
 import { Drive, neutral, nextRoad, stopping, toKmh, type Controls } from '../game/drive'
-import { highway } from '../scene/highway'
 import { Motor } from '../game/audio'
 import { Replay } from './Replay'
 import { Lobby, Navigator } from './Room'
@@ -93,23 +92,34 @@ export function Game() {
     motor.cue(770, 0.3)
     return true
   })
-  const [modal, setModal] = useState<'host' | 'join' | null>(null)
+  const [invite] = useState(() => {
+    const pin = new URL(location.href).searchParams.get('room')
+    return pin && /^[0-9]{6}$/.test(pin) ? pin : null
+  })
+  const [modal, setModal] = useState<'host' | 'join' | null>(invite ? 'join' : null)
+  const [scene, setScene] = useState<typeof import('../scene/highway')>()
   const guest = room.role === 'guide'
   const [hud, setHud] = useState(read(drive.current))
   const [sound, setSound] = useState(false)
   const [help, setHelp] = useState(false)
   const [count, setCount] = useState(3)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<'webgl' | 'load' | null>(null)
   const [held, setHeld] = useState(neutral)
   const readyAt = useRef(0)
   useEffect(() => {
-    const pin = new URL(location.href).searchParams.get('room')
-    if (pin && /^[0-9]{6}$/.test(pin)) {
+    if (invite) {
       history.replaceState({}, '', location.pathname)
-      setModal('join')
-      room.open(pin)
+      room.open(invite)
     }
-  }, [])
+  }, [invite])
+
+  // A QR invite can join, reconnect and replay without downloading Three.js.
+  const needsScene = !guest && !(invite && modal === 'join')
+  useEffect(() => {
+    if (needsScene && !scene) {
+      import('../scene/highway').then(setScene).catch(() => setError('load'))
+    }
+  }, [needsScene, scene])
   useEffect(() => {
     if (room.role !== 'driver' || phase === 'menu') return
     const send = () => room.send(snapshot(drive.current, state.current, firstCall.current))
@@ -167,13 +177,13 @@ export function Game() {
     }
   }
   useEffect(() => {
-    if (guest) return
-    let view: ReturnType<typeof highway>
+    if (!needsScene || !scene) return
+    let view: ReturnType<typeof scene.highway>
     try {
-      view = highway(canvas.current!)
+      view = scene.highway(canvas.current!)
     } catch (e) {
       console.error(e)
-      setError(true)
+      setError('webgl')
       return
     }
     let frame = 0,
@@ -258,7 +268,7 @@ export function Game() {
       document.removeEventListener('visibilitychange', suspend)
       window.removeEventListener('blur', suspend)
     }
-  }, [guest])
+  }, [needsScene, scene])
   const volume = (
     <button
       className="icon"
@@ -298,6 +308,7 @@ export function Game() {
             <div className="choices">
               <button
                 className="main"
+                disabled={!scene}
                 onClick={() => {
                   setModal('host')
                   room.open()
@@ -310,7 +321,7 @@ export function Game() {
                 Join room
                 <ArrowRight size={18} />
               </button>
-              <button className="solo" onClick={() => start()}>
+              <button className="solo" disabled={!scene} onClick={() => start()}>
                 <UserRound size={17} />
                 Drive solo
               </button>
@@ -490,8 +501,22 @@ export function Game() {
       {error && !guest && !modal && (
         <div className="shade">
           <section className="panel">
-            <h2>WebGL unavailable</h2>
-            <p>Enable hardware acceleration or open this game in a browser with WebGL 2 support.</p>
+            {error === 'load' ? (
+              <>
+                <h2>Highway unavailable</h2>
+                <p>Check your connection to the game server and reload to drive.</p>
+                <button className="minor full" onClick={() => location.reload()}>
+                  Reload
+                </button>
+              </>
+            ) : (
+              <>
+                <h2>WebGL unavailable</h2>
+                <p>
+                  Enable hardware acceleration or open this game in a browser with WebGL 2 support.
+                </p>
+              </>
+            )}
             <button className="main full" onClick={() => setModal('join')}>
               Join as navigator
             </button>

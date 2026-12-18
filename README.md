@@ -9,7 +9,7 @@ One drives. One guides. On the way back to Delhi, visibility drops and a truck c
 You'll need Node.js 22.14 or newer and a WebGL 2 browser for the driver. Run `npm ci` once after cloning.
 
 - **Solo** — Run `npm run dev`, open the printed address and choose **Drive solo**.
-- **Two devices** — Connect to the same trusted Wi-Fi. Run `npm run play`. Open the printed network address on the driver device and select **Host a drive**. Scan its QR on the other device. You can also open the network address there and choose **Join room** with the six-digit code. Start from the driver's screen.
+- **Two devices** — Connect to the same trusted Wi-Fi. Run `npm run play`. Open the printed network address on the driver device and select **Host a drive**. Scan its QR on the other device. This opens the navigator without downloading the 3D engine or starting WebGL. You can also open the network address there and choose **Join room** with the six-digit code. Start from the driver's screen.
 - **If the QR fails** — Use the same network URL on both devices. Some campus networks isolate clients. A private hotspot can work better. Switch back to the driver's screen to resume if the game pauses.
 
 The two-device command serves the build on all local interfaces. Stop it with Ctrl+C. Rooms live in memory and close when the driver leaves. Use this relay on a trusted network only. The game runs without AWS sign-in by default.

@@ -18,6 +18,15 @@ export default defineConfig({
   ],
   build: {
     rolldownOptions: {
+      // Let repeat drivers cache the engine independently of the road and shader code.
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three-core', test: /three\.core\.js$/, priority: 2 },
+            { name: 'three-webgl', test: /three\.module\.js$/, priority: 1 },
+          ],
+        },
+      },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('use client'))
           return
