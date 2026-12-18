@@ -131,29 +131,126 @@ export function sign() {
   })
 }
 
-export function tree() {
-  return paint(256, 352, (c) => {
-    let seed = 19
-    function rand() {
-      seed = (seed * 16807) % 2147483647
-      return seed / 2147483647
-    }
-    c.fillStyle = '#0a141d'
-    c.strokeStyle = '#0a141d'
-    c.fillRect(123, 136, 10, 216)
-    for (let i = 0; i < 60; i++) {
-      const x = 40 + rand() * 176,
-        y = 55 + rand() * 146 + Math.abs(x - 128) * 0.26
-      c.lineWidth = 3
+function seeded(seed: number) {
+  return () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+}
+
+// Shared mipmapped noise keeps wet-road highlights stable in the distance.
+export function noiseMap() {
+  const rand = seeded(72)
+  const data = Uint8Array.from({ length: 256 * 256 }, () => rand() * 256)
+  const texture = new T.DataTexture(data, 256, 256, T.RedFormat)
+  texture.wrapS = texture.wrapT = T.RepeatWrapping
+  texture.generateMipmaps = true
+  texture.magFilter = T.LinearFilter
+  texture.minFilter = T.LinearMipmapLinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+export function tree(seed: number) {
+  return paint(512, 640, (c) => {
+    const random = seeded(seed)
+    const color = ['#0b1820', '#0d1c22', '#112329', '#17272a']
+    c.lineCap = 'round'
+    function branch(x: number, y: number, len: number, angle: number, depth: number) {
+      const dx = x + len * Math.sin(angle)
+      const dy = y - len * Math.cos(angle)
+      c.strokeStyle = '#0b1218'
+      c.lineWidth = 1 + depth ** 2 * 0.67
       c.beginPath()
-      c.moveTo(128, 303 - rand() * 60)
-      c.lineTo(x, y)
+      c.moveTo(x, y)
+      c.quadraticCurveTo((x + dx) / 2 + len * (random() - 0.5) * 0.24, (y + dy) / 2, dx, dy)
       c.stroke()
-      for (let j = 0; j < 32; j++) {
-        c.beginPath()
-        c.arc(x + rand() * 55 - 27, y + rand() * 67 - 33, rand() * 11 + 2, 0, Math.PI * 2)
-        c.fill()
+      if (depth > 0) {
+        for (const s of [-1, 0, 1])
+          branch(
+            dx,
+            dy,
+            len * (0.51 + random() * 0.2),
+            angle * 0.75 + s * (0.23 + random() * 0.61),
+            depth - 1,
+          )
+      } else {
+        c.fillStyle = color[Math.floor(random() * color.length)]
+        for (let i = 0; i < 58; i++) {
+          const r = 39 * Math.sqrt(random())
+          const t = random() * Math.PI * 2
+          const w = 2 + random() * (12 - r * 0.22)
+          c.fillRect(dx + r * Math.cos(t), dy + r * Math.sin(t), w, w * 0.76)
+        }
       }
     }
+    branch(256, 651, 178, 0.01, 5)
+    // Low wild grass and brush cover the base of each trunk.
+    for (let i = 0; i < 1800; i++) {
+      const x = random() * 512
+      const y = 635 - random() * (28 + 18 * Math.sin(x * 0.033))
+      c.fillStyle = color[i % 3]
+      c.fillRect(x, y, random() * 8, 650 - y)
+    }
+  })
+}
+
+export function chevron() {
+  return paint(128, 164, (c) => {
+    c.fillStyle = '#11171b'
+    c.fillRect(0, 0, 128, 164)
+    c.fillStyle = '#f4ae36'
+    c.fillRect(4, 4, 120, 156)
+    c.fillStyle = '#181c20'
+    c.beginPath()
+    c.moveTo(12, 10)
+    c.lineTo(67, 10)
+    c.lineTo(118, 82)
+    c.lineTo(67, 154)
+    c.lineTo(12, 154)
+    c.lineTo(63, 82)
+    c.fill()
+  })
+}
+
+export function advisory() {
+  return paint(640, 192, (c) => {
+    c.fillStyle = '#495157'
+    c.fillRect(0, 0, 640, 192)
+    c.fillStyle = '#091218'
+    c.fillRect(6, 6, 628, 180)
+    c.fillStyle = '#ffc047'
+    c.textAlign = 'center'
+    c.font = 'bold 87px monospace'
+    c.shadowBlur = 16
+    c.shadowColor = '#ff7600'
+    c.fillText('FOG AHEAD', 320, 124)
+    c.shadowBlur = 0
+    c.fillStyle = '#080e17aa'
+    for (let i = 10; i < 630; i += 6) c.fillRect(i, 10, 1, 172)
+    for (let i = 10; i < 180; i += 6) c.fillRect(10, i, 620, 1)
+  })
+}
+
+export function verge() {
+  return paint(512, 192, (c) => {
+    const rand = seeded(412)
+    for (let i = 0; i < 3900; i++) {
+      const x = rand() * 512
+      const h = (81 + 37 * Math.cos(x * 0.039) + 38 * Math.sin(x * 0.012)) * (0.38 + 0.62 * rand())
+      const lean = (rand() - 0.37) * 0.5 * h
+      c.strokeStyle = ['#0e1d22', '#1a2b2a', '#1a2420', '#2b3832'][i % 4]
+      c.lineWidth = rand() * 3 + 0.5
+      c.beginPath()
+      c.moveTo(x, 192)
+      c.quadraticCurveTo(x, 192 - h * 0.64, x + lean, 192 - h)
+      c.stroke()
+    }
+    const shade = c.createLinearGradient(0, 0, 0, 192)
+    shade.addColorStop(0, '#13222a00')
+    shade.addColorStop(1, '#040f18f9')
+    c.globalCompositeOperation = 'source-atop'
+    c.fillStyle = shade
+    c.fillRect(0, 0, 512, 192)
   })
 }

@@ -1,22 +1,19 @@
 varying vec3 world;
 uniform float time;
+uniform float range;
 uniform vec3 skyLine;
-float hash(vec2 p) {
-  vec3 p3=fract(vec3(p.xyx)*.1031);
-  p3+=dot(p3,p3.yzx+33.33);
-  return fract((p3.x+p3.y)*p3.z);
-}
-float cloud(vec2 p){
-  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+uniform sampler2D surface;
+float cloud(vec2 p) {
+  return texture2D(surface,p/256.).r;
 }
 void main() {
   vec3 dir=normalize(world-cameraPosition);
-  vec2 p=dir.xy*vec2(3.,6.)+vec2(time*.009,0.);
-  float mist=.55*cloud(p)+.27*cloud(p*2.3)+.12*cloud(p*5.3)+.06*cloud(p*13.);
-  float h=smoothstep(-.025,.52,dir.y);
-  vec3 color=mix(skyLine,vec3(.025,.058,.098),h);
-  color+=(mist-.5)*vec3(.15,.19,.22)*smoothstep(0.,.14,dir.y);
-  color+=vec3(.17,.109,.04)*exp(-10.*abs(dir.y-.023))*exp(-2.*abs(dir.x-.21));
+  vec2 p=dir.xy*vec2(4.,10.)+vec2(time*.025,0.);
+  float mist=.51*cloud(p)+.27*cloud(p*2.3)+.14*cloud(p*5.3)+.08*cloud(p*13.);
+  float fog=1.-smoothstep(32.,120.,range);
+  float h=smoothstep(.0,.47+fog*.24,dir.y);
+  vec3 color=mix(skyLine,vec3(.014,.039,.081),h);
+  color+=(mist-.5)*vec3(.14,.17,.19)*smoothstep(0.,.18,dir.y);
+  color+=vec3(.17,.088,.023)*exp(-6.*abs(dir.y-.08))*exp(-2.*abs(dir.x-.21))*smoothstep(.0,.07,dir.y);
   gl_FragColor=vec4(color,1.);
 }

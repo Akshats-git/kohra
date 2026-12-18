@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { centre, heading, type Drive } from '../game/drive'
-import { cargo, halo, sign, tree } from './paint'
+import { advisory, cargo, chevron, halo, noiseMap, sign, tree, verge } from './paint'
 import asphalt from './asphalt.frag?raw'
+import haze from './haze.frag?raw'
 import sky from './sky.frag?raw'
 
 const vertexShader = `
@@ -36,6 +37,8 @@ export function highway(canvas: HTMLCanvasElement) {
   observer.observe(canvas)
   resize()
   const uniforms = {
+    surface: { value: noiseMap() },
+    yaw: { value: 0 },
     skyLine: { value: new T.Vector3(0.349, 0.455, 0.51) },
     truck: { value: 0 },
     range: { value: 0 },
@@ -151,7 +154,31 @@ export function highway(canvas: HTMLCanvasElement) {
   // Reuse a single draw call per material for the guardrails, posts, and trees.
   const roadGroup = new T.Group()
   scene.add(roadGroup)
-  const foliage = tree()
+  const maps: Record<string, T.Texture> = {
+    oak: tree(19),
+    grove: tree(55),
+    brush: verge(),
+    arrow: chevron(),
+    board: advisory(),
+  }
+  function mistMaterial(lamp: boolean) {
+    return new T.ShaderMaterial({
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 world;
+        void main(){
+          vUv=uv;
+          world=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+          gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+        }`,
+      fragmentShader: haze,
+      uniforms,
+      defines: lamp ? { LAMP: 1 } : {},
+      transparent: true,
+      depthWrite: false,
+      blending: lamp ? T.AdditiveBlending : T.NormalBlending,
+    })
+  }
   const lamps: { sprite: T.Sprite; distance: number; brightness: number }[] = []
   let direction = 0
   function rebuild(road: Drive['road']) {
@@ -164,6 +191,7 @@ export function highway(canvas: HTMLCanvasElement) {
     direction = road.direction
     const proto = new T.Object3D()
     const bins = new Map<string, T.Matrix4[]>()
+    const colors: T.Color[] = []
     function instance(
       color: string,
       x: number,
@@ -173,11 +201,16 @@ export function highway(canvas: HTMLCanvasElement) {
       h: number,
       d: number,
       yaw = 0,
+      slope = 0,
     ) {
       proto.position.set(x + centre(road, m), y, -m)
-      proto.rotation.y = yaw
+      proto.rotation.set(slope, yaw, 0, 'YXZ')
       proto.scale.set(w, h, d)
       proto.updateMatrix()
+      if (color.startsWith('#')) {
+        colors.push(new T.Color(color))
+        color = 'solid'
+      }
       if (!bins.has(color)) bins.set(color, [])
       bins.get(color)!.push(proto.matrix.clone())
     }
@@ -186,31 +219,59 @@ export function highway(canvas: HTMLCanvasElement) {
       for (const side of [-1, 1]) {
         const x = side === -1 ? -2.98 : 6.65
         const tilt = -heading(road, m)
-        instance('#44545a', x, 0.58, m, 0.105, 0.23, 4.09, tilt)
+        const light = 0.5 + 0.5 * Math.cos(((m - 11) * Math.PI) / 13)
+        instance('#253440', x, 0.58, m, 0.105, 0.23, 4.09, tilt)
+        for (const y of [0.51, 0.645])
+          instance(
+            light > 0.65 && side < 0 ? '#927862' : '#455865',
+            x - side * 0.035,
+            y,
+            m,
+            0.146,
+            0.06,
+            4.09,
+            tilt,
+          )
         instance('#809298', x, 0.69, m, 0.115, 0.035, 4.1, tilt)
         instance('#18252e', x, 0.316, m, 0.14, 0.63, 0.17)
         if (i % 2 === 0) {
           instance('#1a262d', x, 0.89, m, 0.105, 0.52, 0.1)
-          instance(side === 1 ? '#f27444' : '#fff0ba', x, 1.04, m, 0.11, 0.16, 0.12)
+          instance('#15232e', x, 1.02, m, 0.158, 0.223, 0.12)
+          instance(side === 1 ? '#f27444' : '#fff0ba', x, 1.02, m - 0.066, 0.114, 0.165, 0.016)
           instance('#eee6bc', x - side * 0.91, 0.018, m, 0.105, 0.04, 0.13)
         }
-        const scale = 5 + Math.sin(i * 76 + side) * 1.9
+        const scale = 7 + Math.sin(i * 76 + side) * 2.6
+        const height = scale * (1.2 + 0.22 * Math.cos(i * 13.7))
         instance(
-          'leaves',
-          x + side * (7 + 4 * Math.cos(i * 13)),
-          scale * 0.64,
+          i % 3 === 0 ? 'oak' : 'grove',
+          x + side * (9 + 4 * Math.cos(i * 13)),
+          height * 0.495,
           m,
           scale,
-          scale * 1.32,
+          height,
           1,
+          -side * 0.66,
         )
+        instance('brush', x + side * 2.15, 0.72, m, 6.6, 1.52, 1, -side * 1.24)
+        if (i % 3 === 0)
+          instance('oak', x + side * 21, 0.6 * scale, m, 17, 1.23 * scale, 1, -side * 1.01)
+      }
+      if (i % 4 === 0 && m > 0) instance('mist', 1.8, 2.15, m, 42, 4.5, 1)
+      if (i % 3 === 0 && m >= 48 && m <= 108) {
+        const x = direction === 1 ? -3.36 : 7.04
+        instance('#4a5053', x, 1.0, m, 0.075, 2, 0.07)
+        instance('arrow', x, 1.88, m - 0.06, 0.81, 1, 1, direction === 1 ? 0.18 : Math.PI - 0.18)
       }
     }
+    for (const x of [-3.3, 7.05]) instance('#293843', x, 3.09, 154, 0.22, 6.18, 0.22)
+    for (const y of [5.52, 6.07]) instance('#253540', 1.875, y, 154, 10.4, 0.13, 0.18)
+    instance('board', 0, 5.81, 153.83, 4.3, 1.29, 1)
     for (let i = 0; i < 20; i++) {
       const m = i * 26 + 11
       instance('#1c2931', -3.9, 4.1, m, 0.12, 8.2, 0.12)
       instance('#243039', -2.94, 8.18, m, 2.04, 0.095, 0.15)
       instance('#ffc17c', -1.78, 8.1, m, 0.82, 0.14, 0.36)
+      instance('shaft', -1.78, 4, m, 10, 8.15, 1)
       const x = centre(road, m) - 1.78
       for (const [size, brightness, ratio] of [
         [14, 0.62, 1],
@@ -223,15 +284,48 @@ export function highway(canvas: HTMLCanvasElement) {
           brightness,
         })
       }
-      instance('#63615a', 7.2, 3.2, m + 12, 0.14, 6.45, 0.14)
+      instance('#23303a', 7.2, 3.2, m + 12, 0.14, 6.45, 0.14)
       instance('#2a353b', 7.2, 6.22, m + 12, 1.4, 0.13, 0.2)
+      // Sagging overhead wires follow the actual span between the poles.
+      const a = m + 12,
+        b = a + 26
+      const dx = centre(road, b) - centre(road, a)
+      for (const side of [-0.53, 0.53]) {
+        for (let j = 0; j < 8; j++) {
+          const t = (j + 0.5) / 8,
+            z = a + t * 26
+          const x = 7.2 + side + centre(road, a) + t * dx - centre(road, z)
+          const y = 6.35 - 2.45 * t * (1 - t)
+          const slope = (2.45 * (2 * t - 1)) / 26
+          instance(
+            '#16212c',
+            x,
+            y,
+            z,
+            0.029,
+            0.029,
+            Math.hypot(26, dx, 26 * slope) / 8 + 0.012,
+            -Math.atan(dx / 26),
+            Math.atan(slope),
+          )
+        }
+      }
     }
     for (const [key, matrices] of bins) {
-      const leaves = key === 'leaves'
-      const mat = new T.MeshBasicMaterial(
-        leaves ? { map: foliage, alphaTest: 0.44 } : { color: key },
-      )
-      const mesh = new T.InstancedMesh(leaves ? plane : cube, mat, matrices.length)
+      const mat =
+        key === 'mist' || key === 'shaft'
+          ? mistMaterial(key === 'shaft')
+          : new T.MeshBasicMaterial(
+              maps[key]
+                ? {
+                    map: maps[key],
+                    alphaTest: 0.4,
+                    side: key === 'arrow' ? T.DoubleSide : T.FrontSide,
+                  }
+                : {},
+            )
+      const mesh = new T.InstancedMesh(key === 'solid' ? cube : plane, mat, matrices.length)
+      if (key === 'solid') colors.forEach((color, i) => mesh.setColorAt(i, color))
       matrices.forEach((m, i) => mesh.setMatrixAt(i, m))
       mesh.computeBoundingSphere()
       roadGroup.add(mesh)
@@ -255,6 +349,7 @@ export function highway(canvas: HTMLCanvasElement) {
     signGroup.rotation.y = -0.16
     for (const l of lamps) {
       const z = (l.distance - m) / range
+      l.sprite.visible = z > 0 && z < 1.6
       l.sprite.material.opacity = l.brightness * Math.exp(-z * z * 2.6)
     }
     uniforms.time.value = time
@@ -267,6 +362,7 @@ export function highway(canvas: HTMLCanvasElement) {
     const bob = home ? 0.007 : Math.min(d.speed / 1100, 0.021)
     camera.position.set(x, (home ? 1.19 : 1.42) + Math.sin(time * 8) * bob, -m + (home ? 0 : 0.92))
     const look = home ? (wide ? -0.22 : 0.07) : heading(road, m) + d.steer * 0.039
+    uniforms.yaw.value = home ? 0 : look
     camera.fov = home ? (wide ? 53 : 62) : wide ? 61 : 77
     camera.updateProjectionMatrix()
     camera.rotation.order = 'YXZ'
@@ -288,6 +384,7 @@ export function highway(canvas: HTMLCanvasElement) {
         o.material.dispose()
       }
     })
+    uniforms.surface.value.dispose()
     renderer.dispose()
   }
   return { draw, dispose }
