@@ -406,91 +406,8 @@ footer {
   background: #f9bb50;
   color: #162028;
 }
-.report {
-  width: min(580px, 100%);
-}
-.lane {
-  font-size: 13px;
-  margin: 18px 0;
-}
-.lane span {
-  font-family: var(--mono);
-}
-.lane .good {
-  color: #8ee3cb;
-}
-.lane .bad {
-  color: #ff9079;
-}
-.track {
-  margin-top: 9px;
-  background: #ffffff0b;
-  padding: 17px 55px 17px 31px;
-  border-block: 1px solid #b0cbdb33;
-}
-.path {
-  position: relative;
-  height: 4px;
-  background: repeating-linear-gradient(to right, #cbdde32b 0 14px, transparent 14px 28px);
-}
-.trail {
-  height: 100%;
-  background: #d99946;
-}
-.alt .trail {
-  background: #6eddd3;
-}
-.miniCar,
-.miniTruck {
-  position: absolute;
-  top: 50%;
-  transform: translate(-100%, -50%);
-  width: 27px;
-  height: 14px;
-  border-radius: 4px;
-  background: linear-gradient(
-    90deg,
-    #d98050 0 10%,
-    #442d21 10% 23%,
-    #cd8733 23% 62%,
-    #5d3916 62% 78%,
-    #ffa542 78%
-  );
-  border: 2px solid #fdb855;
-}
-.alt .miniCar {
-  filter: hue-rotate(139deg);
-}
-.miniTruck {
-  left: 100%;
-  transform: translateY(-50%);
-  background: repeating-linear-gradient(90deg, #93a4b5 0 2px, #8495a5 2px 4px);
-  border: solid #b5c8d6;
-  border-width: 1px 11px 1px 1px;
-  width: 47px;
-  height: 19px;
-  border-radius: 2px;
-  box-shadow: inset 2px 0 #ed5749;
-}
-.adjust {
-  gap: 12px;
-  margin-bottom: 9px;
-}
-.adjust label {
-  font-size: 12px;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-}
-.adjust input {
-  flex: 1;
-  min-width: 40px;
-  accent-color: var(--amber);
-}
 .end {
   margin-left: auto;
-}
-.report .main {
-  margin-top: 19px;
 }
 @media (max-aspect-ratio: 1.06) {
   .menu {
@@ -585,18 +502,6 @@ footer {
   }
   .shade {
     padding: 10px;
-  }
-  .lane .between {
-    flex-wrap: wrap;
-    gap: 6px;
-    font-size: 12px;
-  }
-  .adjust {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .adjust label {
-    font-size: 11px;
   }
   .hero p {
     font-size: 13px;
@@ -809,18 +714,6 @@ footer {
   background: white;
   box-shadow: 0 0 0 1px #09151f;
 }
-.radioLog {
-  font-size: 13px;
-  line-height: 1.6;
-  display: flex;
-  gap: 2px 10px;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  border-radius: 8px;
-  color: #90e7cf;
-  background: #7debd611;
-}
 .pings {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -908,18 +801,6 @@ footer {
   }
 }
 
-.tip {
-  margin-top: 16px;
-  border-top: 1px solid var(--line);
-  padding-top: 13px;
-}
-.tip p {
-  font-size: 14px;
-  margin: 5px 0 0;
-}
-.tip label {
-  font-size: 10px;
-}
 .speed {
   position: relative;
   width: 200px;

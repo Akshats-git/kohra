@@ -22,6 +22,11 @@ test('solo keyboard, pause, stop, replay and retry', async ({ page }) => {
   await page.getByLabel(/What if ·/).fill('95')
   await expect(page.locator('.alt .bad')).toBeVisible()
   await page.getByLabel('Replay both').click()
+  await page.getByLabel('Pause replay').click()
+  await page.getByLabel('Replay time').fill('0')
+  await expect(page.locator('.transport output')).toHaveText('0.00 s')
+  await page.getByLabel('Play replay').click()
+  await expect(page.locator('.transport output')).not.toHaveText('0.00 s')
   await page.getByText('Drive again').click()
   await expect(page.locator('.count')).toBeVisible()
   expect(errors).toEqual([])
@@ -31,6 +36,10 @@ test('co-op host, code and link join, navigator control and shared crash', async
   browser,
   page,
 }) => {
+  const requests: unknown[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/review')) requests.push(request.postDataJSON())
+  })
   const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   await guest.goto('/')
   await guest.getByText('Join room').tap()
@@ -63,6 +72,14 @@ test('co-op host, code and link join, navigator control and shared crash', async
     await expect(player.locator('.radioLog')).toContainText('Slow down')
     await expect(player.locator('.radioLog')).toContainText('70 → 70 km/h')
   }
+  await page.getByText('Try a 1 s delay in the comparison').click()
+  await expect(page.locator('.comparison')).toContainText('Hypothetical brake')
+  await expect(page.locator('.alt .good')).toHaveText('6.8 m clear')
+  await expect(page.locator('.lane:not(.alt) .bad')).toHaveText('Impact at 70 km/h')
+  await expect(third.locator('.comparison')).toContainText('Neither car brakes')
+  await page.getByText('Restore no brake input').click()
+  await expect(page.locator('.alt .bad')).toHaveText('Impact at 50 km/h')
+  expect(requests).toEqual([{ speed: 70 / 3.6, visibility: 40, reaction: null }])
   await page.getByLabel('Main menu').click()
   await expect(third.getByRole('alert')).toContainText('closed')
   await third.close()

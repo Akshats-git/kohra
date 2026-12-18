@@ -1,0 +1,309 @@
+.report {
+  width: min(100%, 960px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  gap: 16px 28px;
+  grid-template-areas:
+    'head head'
+    'outcome comparison'
+    'tip comparison'
+    'again comparison';
+  align-items: center;
+}
+.reportHeader {
+  grid-area: head;
+}
+.outcome {
+  grid-area: outcome;
+}
+.report h2 {
+  font-size: clamp(36px, 4.5vw, 52px);
+  margin: 0 0 6px;
+}
+.report p {
+  margin: 0;
+  font-size: 14px;
+}
+.outcome .bad,
+.outcome .good {
+  font: 500 15px var(--mono);
+  margin-bottom: 12px;
+}
+.radioLog {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 10px;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: #90e7cf;
+  background: #7debd611;
+  font-size: 13px;
+  margin-top: 14px;
+}
+.radioLog span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tip {
+  grid-area: tip;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.tip p {
+  margin-top: 5px;
+}
+.tip label {
+  font-size: 11px;
+}
+.report .main,
+.waiting {
+  grid-area: again;
+  margin: 0;
+}
+.waiting {
+  color: #90e7cf;
+}
+.comparison {
+  grid-area: comparison;
+  width: 100%;
+  border-radius: 15px;
+  background: #08121caa;
+  border: 1px solid var(--line);
+  padding: 22px;
+}
+.replayKey {
+  font: 500 11px var(--mono);
+  color: #cbd6df;
+  justify-content: start;
+  gap: 12px;
+}
+.replayKey span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.replayKey span:before {
+  content: '';
+  height: 4px;
+  width: 13px;
+  border-radius: 2px;
+  background: #8299ac;
+}
+.replayKey span:nth-child(2):before {
+  background: #ff8963;
+}
+.replayKey b {
+  margin-left: auto;
+  font-weight: 500;
+}
+.lane {
+  font-size: 13px;
+  margin: 20px 0 14px;
+}
+.lane span {
+  font: 500 12px var(--mono);
+}
+.lane .between {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.report .good {
+  color: #8ee3cb;
+}
+.report .bad {
+  color: #ff9079;
+}
+.track {
+  margin-top: 9px;
+  background: linear-gradient(#1a2a37, #253645 50%, #1a2a37);
+  padding: 23px 64px 23px 40px;
+  border-block: 1px solid #698095;
+  border-radius: 4px;
+}
+.path {
+  position: relative;
+  height: 4px;
+  background: repeating-linear-gradient(to right, #cbdde338 0 14px, transparent 14px 28px);
+}
+.trail {
+  position: absolute;
+  height: 100%;
+  background: #8299ac;
+}
+.decel {
+  background: #ff8963;
+}
+.brakeMark {
+  position: absolute;
+  width: 2px;
+  top: -6px;
+  height: 16px;
+  background: #ff8963;
+}
+.miniCar,
+.miniTruck {
+  position: absolute;
+  top: 50%;
+  transform: translate(-100%, -50%);
+  width: 36px;
+  color: var(--amber);
+  filter: drop-shadow(0px 4px 2px #060c12ad);
+}
+.alt .miniCar {
+  color: #6eddd3;
+}
+.miniTruck {
+  left: 100%;
+  transform: translateY(-50%);
+  width: 59px;
+}
+.transport,
+.adjust {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.transport .icon {
+  width: 38px;
+  height: 38px;
+}
+.transport output {
+  min-width: 54px;
+  text-align: right;
+  font: 12px var(--mono);
+}
+.comparison input {
+  flex: 1;
+  min-width: 40px;
+  cursor: pointer;
+  accent-color: var(--amber);
+  height: 30px;
+}
+.transport input {
+  accent-color: #aac7d8;
+}
+.adjust {
+  margin-top: 13px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0 6px;
+}
+.adjust label {
+  font-size: 12px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+.assume {
+  font-size: 13px;
+  padding: 7px 0 11px;
+  color: #8ee3cb;
+}
+.assume:hover {
+  text-decoration: underline;
+}
+@media (max-width: 960px) {
+  .report {
+    padding: 18px;
+    column-gap: 18px;
+  }
+  .report p {
+    font-size: 13px;
+  }
+  .comparison {
+    padding: 15px;
+  }
+  .lane {
+    font-size: 12px;
+  }
+  .lane span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 780px) {
+  .results {
+    padding: 10px;
+  }
+  .report {
+    width: min(540px, 100%);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'head' 'outcome' 'comparison' 'tip' 'again';
+    gap: 12px;
+  }
+  .outcome h2 {
+    display: inline-block;
+    margin-right: 12px;
+    font-size: 32px;
+  }
+  .outcome .good,
+  .outcome .bad {
+    display: inline-block;
+    font-size: 13px;
+  }
+  .radioLog {
+    margin-top: 8px;
+    font-size: 12px;
+  }
+  .tip {
+    padding: 0;
+    border: 0;
+  }
+  .report .main {
+    height: 49px;
+  }
+  .lane {
+    margin: 14px 0 10px;
+  }
+  .track {
+    padding: 18px 49px 18px 32px;
+  }
+  .miniCar {
+    width: 28px;
+  }
+  .miniTruck {
+    width: 45px;
+  }
+  .adjust {
+    margin-top: 10px;
+    padding-top: 7px;
+  }
+  .replayKey {
+    font-size: 10px;
+  }
+}
+@media (max-width: 440px) {
+  .comparison {
+    padding: 12px;
+  }
+  .report {
+    padding: 14px;
+  }
+  .radioLog {
+    padding: 7px 8px;
+  }
+  .lane span {
+    font-size: 10px;
+  }
+  .transport {
+    gap: 6px;
+  }
+  .replayKey {
+    gap: 7px;
+  }
+  .replayKey span {
+    gap: 3px;
+  }
+}
+@media (max-width: 360px) {
+  .replayKey b {
+    display: none;
+  }
+  .adjust label {
+    font-size: 10px;
+  }
+  .lane .between {
+    flex-direction: column;
+    align-items: start;
+  }
+}

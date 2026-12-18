@@ -1,35 +1,204 @@
 import { useState, useEffect } from 'react'
-import { Play, RotateCcw, House, ArrowRight } from 'lucide-react'
+import { Play, Pause, RotateCcw, House, ArrowRight, Radio } from 'lucide-react'
 import type { Callout } from '../net/protocol'
 import { comparisonSpeed } from '../game/comparison'
 import { stopping, toKmh, type Encounter } from '../game/drive'
 import { checkedReview, inspect, lessons, type Review } from '../game/review'
+import './replay.css'
 
-function Lane({ event, t, alt }: { event: Encounter; t: number; alt: boolean }) {
-  const run = stopping(event)
-  const pos = run.at(t)
-  const progress = pos.metres / event.visibility
-  const done = t >= run.duration
+type Run = ReturnType<typeof stopping>
+
+function Lane({
+  event,
+  run,
+  time,
+  title,
+  alt = false,
+}: {
+  event: Encounter
+  run: Run
+  time: number
+  title: string
+  alt?: boolean
+}) {
+  const pos = run.at(time)
+  const done = time >= run.duration
+  const rolling = event.speed * (event.reaction ?? Infinity)
+  const brake = rolling < event.visibility
+  const percent = (m: number) => (100 * m) / event.visibility + '%'
+  const braking = brake && time >= event.reaction!
   return (
-    <div className={'lane ' + (alt ? 'alt' : '')}>
+    <div className={'lane' + (alt ? ' alt' : '')}>
       <div className="between">
         <b>
-          {alt ? 'What if' : 'Your run'} · {Math.round(toKmh(event.speed))} km/h
+          {title} · {Math.round(toKmh(event.speed))} km/h
         </b>
         <span className={done ? (run.hit ? 'bad' : 'good') : ''}>
           {done
             ? run.hit
               ? 'Impact at ' + Math.round(toKmh(run.impact)) + ' km/h'
               : run.margin.toFixed(1) + ' m clear'
-            : Math.round(toKmh(pos.speed)) + ' km/h'}
+            : (braking ? 'Braking' : 'Coasting') + ' · ' + Math.round(toKmh(pos.speed)) + ' km/h'}
         </span>
       </div>
-      <div className="track">
+      <div className="track" aria-hidden="true">
         <div className="path">
-          <div className="trail" style={{ width: 100 * progress + '%' }} />
-          <div className="miniCar" style={{ left: 100 * progress + '%' }} />
-          <div className="miniTruck" />
+          <div className="trail" style={{ width: percent(Math.min(rolling, pos.metres)) }} />
+          {brake && <i className="brakeMark" style={{ left: percent(rolling) }} />}
+          {braking && (
+            <div
+              className="trail decel"
+              style={{ left: percent(rolling), width: percent(Math.max(0, pos.metres - rolling)) }}
+            />
+          )}
+          <svg viewBox="0 0 42 20" className="miniCar" style={{ left: percent(pos.metres) }}>
+            <path fill="currentColor" d="M1 3Q2 0 6 0H32Q41 0 41 5V15Q41 20 32 20H6Q1 20 1 17Z" />
+            <path
+              fill="#172835"
+              d="M8 3L14 4V16L8 17ZM25 4L31 2Q35 10 31 18L25 16ZM12 1H29L22 3H15ZM12 19H29L22 17H15Z"
+            />
+            <path fill="none" stroke="#fff" opacity=".52" d="M5 2H9M5 18H9M33 3H38M33 17H38" />
+            <path d="M40 4V7M40 13V16" stroke="#fff" strokeWidth="2" />
+            <path d="M2 3V7M2 13V17" stroke={braking ? '#ff4731' : '#812d26'} strokeWidth="3" />
+          </svg>
+          <svg viewBox="0 0 64 22" className="miniTruck">
+            <rect x="44" y="1" width="19" height="20" rx="3" fill="#e28941" />
+            <path fill="#223747" d="M50 1H57L59 4H50ZM50 21H57L59 18H50ZM56 5H61V17H56Z" />
+            <rect width="47" height="22" rx="1" fill="#a1b4bd" />
+            <path d="M3 2H45V20H3Z" stroke="#758996" fill="none" />
+            {Array.from({ length: 9 }, (_, i) => (
+              <path key={i} stroke="#798c99" strokeWidth="2" d={`M${7 + i * 4} 3v16`} />
+            ))}
+            <path d="M1 2V7M1 15V20" stroke="#ff6249" strokeWidth="3" />
+          </svg>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function Comparison({ event, call }: { event: Encounter; call: Callout | null }) {
+  const [speed, setSpeed] = useState(() => comparisonSpeed(event, call))
+  const [hypothesis, setHypothesis] = useState(false)
+  const original = stopping(event)
+  const alternative = { ...event, speed: speed / 3.6, reaction: hypothesis ? 1 : event.reaction }
+  const other = stopping(alternative)
+  const duration = Math.max(original.duration, other.duration)
+  const [time, setTime] = useState(0)
+  const [playing, setPlaying] = useState(
+    () => !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  const [finished, setFinished] = useState(!playing)
+  const t = finished ? duration : time
+  useEffect(() => {
+    if (!playing) return
+    let frame = 0
+    let previous = performance.now()
+    // Long, very slow approaches play faster. The clock always shows simulation seconds.
+    const advance = (now: number) => {
+      const step = Math.max(0, now - previous) * 0.001 * Math.max(1, duration / 8)
+      previous = now
+      setTime((value) => Math.min(duration, value + step))
+      frame = requestAnimationFrame(advance)
+    }
+    frame = requestAnimationFrame(advance)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, duration])
+  useEffect(() => {
+    if (playing && time >= duration) {
+      setPlaying(false)
+      setFinished(true)
+    }
+  }, [playing, time, duration])
+  function seek(value: number) {
+    setPlaying(false)
+    setFinished(value >= duration)
+    setTime(value)
+  }
+  function replay() {
+    setTime(0)
+    setFinished(false)
+    setPlaying(true)
+  }
+  return (
+    <div className="comparison">
+      <div className="between replayKey">
+        <span>Coasting</span>
+        <span>Braking</span>
+        <b>{event.visibility} m visible</b>
+      </div>
+      <Lane run={original} event={event} title="Your run" time={t} />
+      <Lane
+        run={other}
+        event={alternative}
+        alt
+        title={
+          hypothesis
+            ? '1 s delay'
+            : call?.speed === speed && speed !== Math.round(toKmh(event.speed))
+              ? 'At first call'
+              : 'What if'
+        }
+        time={t}
+      />
+      <div className="transport">
+        <button className="icon" onClick={replay} aria-label="Replay both">
+          <RotateCcw size={16} />
+        </button>
+        <button
+          className="icon"
+          onClick={() => {
+            if (finished) replay()
+            else setPlaying(!playing)
+          }}
+          aria-label={playing ? 'Pause replay' : 'Play replay'}
+        >
+          {playing ? <Pause size={16} /> : <Play size={16} />}
+        </button>
+        <input
+          type="range"
+          aria-label="Replay time"
+          min="0"
+          max={duration}
+          step="any"
+          value={t}
+          aria-valuetext={t.toFixed(2) + ' seconds'}
+          onChange={(e) => seek(Number(e.target.value))}
+        />
+        <output>{t.toFixed(2)} s</output>
+      </div>
+      <div className="adjust">
+        <label htmlFor="speed">What if · {speed} km/h</label>
+        <input
+          id="speed"
+          type="range"
+          min="5"
+          max="100"
+          value={speed}
+          onChange={(e) => {
+            setSpeed(Number(e.target.value))
+            seek(duration)
+          }}
+        />
+      </div>
+      {event.reaction === null && (
+        <button
+          className="assume"
+          onClick={() => {
+            setHypothesis(!hypothesis)
+            replay()
+          }}
+        >
+          {hypothesis ? 'Restore no brake input' : 'Try a 1 s delay in the comparison'}
+        </button>
+      )}
+      <div className="caption">
+        {hypothesis
+          ? 'Hypothetical brake · Second car only'
+          : event.reaction === null
+            ? 'Neither car brakes'
+            : 'Same brake delay · ' + event.reaction.toFixed(2) + ' s'}{' '}
+        · 5 m/s² braking
       </div>
     </div>
   )
@@ -73,84 +242,47 @@ export function Replay({
       controller.abort()
     }
   }, [event, guest])
-  const original = stopping(event)
-  const kmh = toKmh(event.speed)
-  const [speed, setSpeed] = useState(() => comparisonSpeed(event, call))
-  const [time, setTime] = useState(0)
-  const [scrub, setScrub] = useState(false)
-  const [id, setId] = useState(0)
-  const missed = event.reaction === null
-  const other = { ...event, speed: speed / 3.6 }
-  useEffect(() => {
-    if (scrub) return
-    let frame = 0
-    const start = performance.now()
-    const advance = (now: number) => {
-      const t = (now - start) / 1000
-      setTime(t)
-      if (t < 10) frame = requestAnimationFrame(advance)
-      else setTime(Infinity)
-    }
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches && !id) setTime(Infinity)
-    else frame = requestAnimationFrame(advance)
-    return () => cancelAnimationFrame(frame)
-  }, [id, scrub])
+  const run = stopping(event)
   return (
     <div className="shade results">
       <section className="panel report" aria-label="Drive replay">
-        <div className="between">
+        <div className="between reportHeader">
           <label>Braking replay</label>
           <button className="icon" aria-label="Main menu" onClick={exit}>
             <House size={18} />
           </button>
         </div>
-        <h2>{original.hit ? 'Collision' : 'Stopped in time'}</h2>
-        <p>
-          {missed ? (
-            'You never hit the brake. Both cars coast into the truck.'
-          ) : (
-            <>
-              Your brake delay was <b>{event.reaction!.toFixed(2)} s</b>. At that speed you needed{' '}
-              <b>{original.needed.toFixed(1)} m</b> to stop. You had <b>{event.visibility} m</b>.
-            </>
-          )}
-        </p>
-        {call && (
-          <div className="radioLog">
-            <span>First call · {call.text}</span>
-            <b>
-              {call.speed} → {Math.round(kmh)} km/h at sight
-            </b>
+        <div className="outcome">
+          <h2>{run.hit ? 'Collision' : 'Stopped in time'}</h2>
+          <div className={run.hit ? 'bad' : 'good'}>
+            {run.hit
+              ? 'Impact at ' + Math.round(toKmh(run.impact)) + ' km/h'
+              : run.margin.toFixed(1) + ' m clear'}
           </div>
-        )}
-        <Lane event={event} alt={false} t={time} />
-        <Lane event={other} alt={true} t={time} />
-        <div className="adjust">
-          <label htmlFor="speed">What if · {speed} km/h</label>
-          <input
-            id="speed"
-            type="range"
-            min="5"
-            max="100"
-            value={speed}
-            onChange={(e) => {
-              setSpeed(Number(e.target.value))
-              setScrub(true)
-              setTime(Infinity)
-            }}
-          />
-          <button
-            className="icon"
-            onClick={() => {
-              setScrub(false)
-              setId((x) => x + 1)
-            }}
-            aria-label="Replay both"
-          >
-            <Play size={17} />
-          </button>
+          <p>
+            {event.reaction === null ? (
+              'You never hit the brake. Your car coasted all the way to the truck.'
+            ) : (
+              <>
+                You travelled <b>{(event.speed * event.reaction).toFixed(1)} m</b> before braking. A
+                full stop needed <b>{run.needed.toFixed(1)} m</b> in total. You had{' '}
+                <b>{event.visibility} m</b>.
+              </>
+            )}
+          </p>
+          {call && (
+            <div className="radioLog">
+              <span>
+                <Radio size={15} />
+                First call · {call.text}
+              </span>
+              <b>
+                {call.speed} → {Math.round(toKmh(event.speed))} km/h at sight
+              </b>
+            </div>
+          )}
         </div>
-        <div className="caption">Same input · {event.visibility} m visibility · 5 m/s² braking</div>
+        <Comparison event={event} call={call} />
         <div className="tip">
           <label>
             {coach.source === 'local'
@@ -162,7 +294,7 @@ export function Replay({
           <p>{lessons[coach.lesson]}</p>
         </div>
         {guest ? (
-          <p>Waiting for the driver to retry…</p>
+          <p className="waiting">Waiting for the driver to retry…</p>
         ) : (
           <button className="main full" onClick={again}>
             <RotateCcw size={17} />
