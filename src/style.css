@@ -896,3 +896,76 @@ footer {
     top: 53%;
   }
 }
+
+.glass,
+.dashShell {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0;
+}
+.cockpit {
+  isolation: isolate;
+}
+.glass {
+  background:
+    linear-gradient(67deg, #02070bf5 0 2%, #4351607a 2.3%, transparent 2.6%),
+    linear-gradient(-67deg, #02070bf5 0 2%, #4351607a 2.3%, transparent 2.6%),
+    radial-gradient(ellipse at 50% 49%, transparent 50%, #aacbd816 75%, #0c1a28ad 93%);
+}
+.dashShell {
+  inset: auto 0 0;
+  height: clamp(155px, 24vh, 250px);
+  background: url('/dash.svg') center bottom/100% 100% no-repeat;
+}
+.speed:before {
+  content: '';
+  position: absolute;
+  width: 175%;
+  height: 137%;
+  left: -37.5%;
+  bottom: -18%;
+  border-radius: 48% 48% 0 0 / 90% 90% 0 0;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse at 50% 94%,
+    #111f2b 10%,
+    #060b11 59%,
+    #0b1115 61%,
+    #354451 63%,
+    #16212b 68%,
+    #0b1319 76%
+  );
+  box-shadow:
+    0 -2px 2px #50627077,
+    inset 0 12px 16px #2c394442;
+}
+.slowing .speed small {
+  color: #ff936b;
+}
+.slowing .speed:before {
+  box-shadow:
+    0 -2px 2px #ff80597a,
+    inset 0 12px 15px #ff724533;
+}
+.finished .pedal {
+  opacity: 0.42;
+}
+.notice:has(b) {
+  background: #17403b;
+  color: #bbffed;
+  font-size: 19px;
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  .dashShell {
+    height: 235px;
+  }
+  .speed:before {
+    height: 128%;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .dashShell {
+    height: 107px;
+  }
+}

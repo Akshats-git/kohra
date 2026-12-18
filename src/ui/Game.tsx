@@ -16,7 +16,7 @@ import {
   UserRound,
   Radio,
 } from 'lucide-react'
-import { Drive, neutral, nextRoad, toKmh, type Controls } from '../game/drive'
+import { Drive, neutral, nextRoad, stopping, toKmh, type Controls } from '../game/drive'
 import { highway } from '../scene/highway'
 import { Motor } from '../game/audio'
 import { Replay } from './Replay'
@@ -44,7 +44,9 @@ function read(d: Drive) {
     braking: d.braking,
     edge: Math.abs(d.lateral) > 1.05,
     metres: Math.round(d.metres),
-    dir: d.road.direction,
+    done: d.done,
+    hit: d.done && !!d.sight && stopping(d.sight).hit,
+    gap: d.remaining.toFixed(1),
   }
 }
 function Brand() {
@@ -79,6 +81,7 @@ function Gauge({ speed }: { speed: number }) {
 export function Game() {
   const drive = useRef(new Drive())
   const input = useRef(neutral())
+  const active = useRef(new Map<string, keyof Controls>())
   const canvas = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('menu')
   const room = useRoom()
@@ -112,6 +115,7 @@ export function Game() {
     if (room.warning) motor.cue(770, 0.3)
   }, [room.warning])
   const release = () => {
+    active.current.clear()
     input.current = neutral()
     setHeld(neutral())
   }
@@ -136,22 +140,25 @@ export function Game() {
     drive.current = new Drive()
     move('menu')
   }
-  function action(key: keyof Controls, down: boolean) {
-    if (state.current !== 'drive') return
+  function action(key: keyof Controls, source: string, down: boolean) {
+    if (state.current !== 'drive' || drive.current.done) return
     if (key === 'brake' && down) drive.current.commitBrake()
-    input.current[key] = down
+    if (down) active.current.set(source, key)
+    else active.current.delete(source)
+    input.current[key] = [...active.current.values()].includes(key)
     setHeld({ ...input.current })
   }
   function pedal(key: keyof Controls) {
+    const up = (e: React.PointerEvent) => action(key, String(e.pointerId), false)
     return {
       className: 'pedal ' + key + (held[key] ? ' held' : ''),
       onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
         e.currentTarget.setPointerCapture(e.pointerId)
-        action(key, true)
+        action(key, String(e.pointerId), true)
       },
-      onPointerUp: () => action(key, false),
-      onLostPointerCapture: () => action(key, false),
-      onPointerCancel: () => action(key, false),
+      onPointerUp: up,
+      onLostPointerCapture: up,
+      onPointerCancel: up,
     }
   }
   useEffect(() => {
@@ -168,7 +175,8 @@ export function Game() {
       previous = performance.now(),
       lastHUD = 0,
       lastDraw = 0,
-      previousCount = 3
+      previousCount = 3,
+      finishTime = 0
     const animate = (now: number) => {
       const delta = Math.max(0, Math.min(0.1, (now - previous) / 1000))
       previous = now
@@ -183,43 +191,55 @@ export function Game() {
         if (n <= 0) move('drive')
         else setCount(n)
       }
-      if (p === 'drive') {
+      if (p === 'drive' && !d.done) {
         const seen = !!d.sight
         d.advance(delta, input.current)
         if (!seen && d.sight) motor.cue(185, 0.35)
         if (now - lastHUD >= 50 || seen !== !!d.sight || d.done) {
           setHud(read(d))
-          motor.roll(d.speed)
+          const braking = d.sight ? d.braking : input.current.brake
+          motor.roll(
+            d.done ? 0 : d.speed,
+            braking,
+            Math.abs(d.lateral) > 1.05,
+            !d.sight && !braking && input.current.gas,
+          )
           lastHUD = now
         }
-        if (d.done) {
-          motor.cue(d.remaining < 0.0001 ? 75 : 570, 0.5)
-          move('result')
+        if (d.done && d.sight) {
+          finishTime = now
+          release()
+          const run = stopping(d.sight)
+          if (run.hit) motor.impact(run.impact)
+          else motor.cue(570, 0.5)
         }
       }
-      if (p === 'drive' || p === 'ready' || now - lastDraw > 65) {
-        view.draw(d, p === 'menu', now / 1000)
+      const settling = d.done ? (now - finishTime) / 1000 : 0
+      if (p === 'drive' && settling > 0.95) move('result')
+      if (p === 'drive' || p === 'ready' || (p !== 'result' && now - lastDraw > 65)) {
+        view.draw(d, p === 'menu', now / 1000, settling)
         lastDraw = now
       }
       frame = requestAnimationFrame(animate)
     }
     frame = requestAnimationFrame(animate)
     const suspend = () => {
-      if (state.current === 'drive' || state.current === 'ready') move('pause')
+      if (state.current === 'drive' || state.current === 'ready')
+        move(drive.current.done ? 'result' : 'pause')
     }
     const press = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && !e.repeat) {
-        if (state.current === 'drive') move('pause')
+        if (state.current === 'drive') suspend()
         else if (state.current === 'pause') move('drive')
         else setHelp(false)
       }
       if (state.current === 'drive' && keys[e.code]) {
         e.preventDefault()
-        if (!e.repeat) action(keys[e.code], true)
+        if (!e.repeat) action(keys[e.code], e.code, true)
       }
     }
     const lift = (e: KeyboardEvent) => {
-      if (keys[e.code]) action(keys[e.code], false)
+      if (keys[e.code]) action(keys[e.code], e.code, false)
     }
     window.addEventListener('keydown', press)
     window.addEventListener('keyup', lift)
@@ -307,12 +327,19 @@ export function Game() {
         modal && <Lobby join={modal === 'join'} room={room} exit={exit} start={() => start()} />
       )}
       {(phase === 'drive' || phase === 'ready') && (
-        <div className="cockpit">
+        <div className={'cockpit' + (hud.done ? ' finished' : '')}>
+          <div className="glass" aria-hidden="true" />
+          <div className="dashShell" aria-hidden="true" />
           <header>
             <Brand />
             <div className="actions">
               {volume}
-              <button className="icon" aria-label="Pause" onClick={() => move('pause')}>
+              <button
+                className="icon"
+                aria-label="Pause"
+                disabled={hud.done}
+                onClick={() => move('pause')}
+              >
                 <Pause size={19} />
               </button>
             </div>
@@ -340,7 +367,13 @@ export function Game() {
             </div>
           ) : (
             <div className="notice" role="status">
-              {hud.sight ? (
+              {hud.done ? (
+                hud.hit ? (
+                  <strong>Impact · {hud.speed} km/h</strong>
+                ) : (
+                  <b>{hud.gap} m clear</b>
+                )
+              ) : hud.sight ? (
                 <strong>{hud.braking ? 'Braking' : 'Brake now'}</strong>
               ) : hud.speed === 0 ? (
                 'Accelerate to continue'
@@ -357,7 +390,7 @@ export function Game() {
               )}
             </div>
           )}
-          <div className="dashboard">
+          <div className={'dashboard' + (hud.braking || held.brake ? ' slowing' : '')}>
             <div className="wheel">
               <button {...pedal('left')} aria-label="Steer left">
                 <ChevronLeft />
@@ -366,7 +399,7 @@ export function Game() {
                 <ChevronRight />
               </button>
             </div>
-            <Gauge speed={hud.speed} />
+            <Gauge speed={hud.done ? 0 : hud.speed} />
             <div className="feet">
               <button {...pedal('brake')}>
                 Brake<small>Space</small>

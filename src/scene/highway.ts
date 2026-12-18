@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Suspension } from './motion'
 import { centre, heading, type Drive } from '../game/drive'
 import { advisory, cargo, chevron, halo, noiseMap, sign, tree, verge } from './paint'
 import asphalt from './asphalt.frag?raw'
@@ -331,7 +332,15 @@ export function highway(canvas: HTMLCanvasElement) {
       roadGroup.add(mesh)
     }
   }
-  function draw(d: Drive, home: boolean, time: number) {
+  let rig: Suspension, car: Drive
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  function draw(d: Drive, home: boolean, time: number, settling = 0) {
+    if (car !== d) {
+      rig = new Suspension(d)
+      car = d
+    }
+    const motion = rig.view(settling)
+    const steady = home || reducedMotion.matches
     const road = d.road
     if (direction !== road.direction) rebuild(road)
     const wide = aspect > 1.06
@@ -359,17 +368,23 @@ export function highway(canvas: HTMLCanvasElement) {
     uniforms.truck.value = truckZ
     uniforms.range.value = range
     fog.density = 1.22 / range
-    const bob = home ? 0.007 : Math.min(d.speed / 1100, 0.021)
-    camera.position.set(x, (home ? 1.19 : 1.42) + Math.sin(time * 8) * bob, -m + (home ? 0 : 0.92))
-    const look = home ? (wide ? -0.22 : 0.07) : heading(road, m) + d.steer * 0.039
+    const height = home ? 1.19 : steady ? 1.42 : motion.height
+    camera.position.set(x, height, -m + (home ? 0 : 0.92))
+    const look = home ? (wide ? -0.22 : 0.07) : heading(road, m) + (steady ? 0 : motion.steer)
     uniforms.yaw.value = home ? 0 : look
     camera.fov = home ? (wide ? 53 : 62) : wide ? 61 : 77
     camera.updateProjectionMatrix()
     camera.rotation.order = 'YXZ'
     camera.rotation.set(
-      home ? (wide ? 0.014 : canvas.clientHeight < 665 ? -0.22 : -0.17) : -0.068,
+      home
+        ? wide
+          ? 0.014
+          : canvas.clientHeight < 665
+            ? -0.22
+            : -0.17
+        : -0.068 + (steady ? 0 : motion.pitch),
       -Math.atan(look),
-      home ? 0 : -d.steer * 0.018,
+      steady ? 0 : motion.roll,
     )
     shell.position.copy(camera.position)
     renderer.render(scene, camera)
