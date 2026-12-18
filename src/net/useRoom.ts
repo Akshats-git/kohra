@@ -1,55 +1,90 @@
-import { useRef,useState,useEffect } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import type { FromServer, Snapshot, Warning } from './protocol'
 export function useRoom() {
-  const socket=useRef<WebSocket|null>(null)
-  const [code,setCode]=useState('')
-  const [role,setRole]=useState<'driver'|'guide'|null>(null)
-  const [remote,setRemote]=useState<Snapshot|null>(null)
-  const [ready,setReady]=useState(false)
-  const [pending,setPending]=useState(false)
-  const [error,setError]=useState('')
-  const [warning,setWarning]=useState<Warning|null>(null)
-  const [address,setAddress]=useState('')
-  const timer=useRef(0)
-  function leave(){
+  const socket = useRef<WebSocket | null>(null)
+  const [code, setCode] = useState('')
+  const [role, setRole] = useState<'driver' | 'guide' | null>(null)
+  const [remote, setRemote] = useState<Snapshot | null>(null)
+  const [ready, setReady] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [warning, setWarning] = useState<Warning | null>(null)
+  const [address, setAddress] = useState('')
+  const timer = useRef(0)
+  function leave() {
     window.clearTimeout(timer.current)
-    socket.current?.close();socket.current=null
-    setCode('');setRole(null);setReady(false);setError('')
-    setRemote(null);setPending(false);setWarning(null);setAddress('')
+    socket.current?.close()
+    socket.current = null
+    setCode('')
+    setRole(null)
+    setReady(false)
+    setError('')
+    setRemote(null)
+    setPending(false)
+    setWarning(null)
+    setAddress('')
   }
-  function open(join?:string){
-    leave();setPending(true)
-    const local=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/room'
-    const ws=socket.current=new WebSocket(import.meta.env.VITE_ROOM_URL||local)
-    const timeout=setTimeout(()=>ws.close(),8000)
-    ws.onopen=()=>ws.send(JSON.stringify(join?{type:'join',code:join}:{type:'host'}))
-    ws.onmessage=e=>{
-      if(socket.current!==ws)return
-      const msg=JSON.parse(e.data) as FromServer
-      switch(msg.type){
+  function open(join?: string) {
+    leave()
+    setPending(true)
+    const local = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room'
+    const ws = (socket.current = new WebSocket(import.meta.env.VITE_ROOM_URL || local))
+    const timeout = setTimeout(() => ws.close(), 8000)
+    ws.onopen = () =>
+      ws.send(JSON.stringify(join ? { type: 'join', code: join } : { type: 'host' }))
+    ws.onmessage = (e) => {
+      if (socket.current !== ws) return
+      const msg = JSON.parse(e.data) as FromServer
+      switch (msg.type) {
         case 'room':
           clearTimeout(timeout)
-          setRole(msg.role);setCode(msg.code);setPending(false);setAddress(msg.address||'');break
-        case 'peer':setReady(msg.connected);break
+          setRole(msg.role)
+          setCode(msg.code)
+          setPending(false)
+          setAddress(msg.address || '')
+          break
+        case 'peer':
+          setReady(msg.connected)
+          break
         case 'warning':
           setWarning(msg.text)
           clearTimeout(timer.current)
-          timer.current=window.setTimeout(()=>setWarning(null),2000);break
-        case 'state':setRemote(msg.data);break
-        case 'error':leave();setError(msg.message);break
+          timer.current = window.setTimeout(() => setWarning(null), 2000)
+          break
+        case 'state':
+          setRemote(msg.data)
+          break
+        case 'error':
+          leave()
+          setError(msg.message)
+          break
       }
     }
-    ws.onclose=()=>{
+    ws.onclose = () => {
       clearTimeout(timeout)
-      if(socket.current===ws){leave();setError('Connection lost. Reopen the room to reconnect.')}
+      if (socket.current === ws) {
+        leave()
+        setError('Connection lost. Reopen the room to reconnect.')
+      }
     }
   }
-  function send(data:Snapshot|Warning){
-    const ws=socket.current
-    if(ws?.readyState===WebSocket.OPEN&&ws.bufferedAmount<16384)
-      ws.send(JSON.stringify(typeof data==='string'?{type:'warning',text:data}:{type:'state',data}))
+  function send(data: Snapshot | Warning) {
+    const ws = socket.current
+    if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 16384)
+      ws.send(
+        JSON.stringify(
+          typeof data === 'string' ? { type: 'warning', text: data } : { type: 'state', data },
+        ),
+      )
   }
-  useEffect(()=>()=>{clearTimeout(timer.current);socket.current?.close();socket.current=null},[])
-  return {code,role,remote,ready,pending,error,warning,address,open,leave,send}
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+      socket.current?.close()
+      socket.current = null
+    },
+    [],
+  )
+  return { code, role, remote, ready, pending, error, warning, address, open, leave, send }
 }
-export type Room=ReturnType<typeof useRoom>
+export type Room = ReturnType<typeof useRoom>

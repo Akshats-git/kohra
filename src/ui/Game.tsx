@@ -1,180 +1,460 @@
-import {useEffect, useRef, useState} from 'react'
-import {ArrowRight,ChevronLeft,ChevronRight,CloudFog,Pause,Play,Volume2,VolumeX,X,CircleHelp,ArrowUpRight,RotateCcw,Users,UserRound,Radio} from 'lucide-react'
-import {Drive,neutral,nextRoad,toKmh,type Controls} from '../game/drive'
-import {highway} from '../scene/highway'
-import {Motor} from '../game/audio'
-import {Replay} from './Replay'
-import {Lobby,Navigator} from './Room'
-import {useRoom} from '../net/useRoom'
-import {snapshot,type Phase} from '../net/protocol'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  CloudFog,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+  X,
+  CircleHelp,
+  ArrowUpRight,
+  RotateCcw,
+  Users,
+  UserRound,
+  Radio,
+} from 'lucide-react'
+import { Drive, neutral, nextRoad, toKmh, type Controls } from '../game/drive'
+import { highway } from '../scene/highway'
+import { Motor } from '../game/audio'
+import { Replay } from './Replay'
+import { Lobby, Navigator } from './Room'
+import { useRoom } from '../net/useRoom'
+import { snapshot, type Phase } from '../net/protocol'
 
-const motor=new Motor()
-const keys: Record<string,keyof Controls>={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'}
-function read(d:Drive){
-  return {speed:Math.round(toKmh(d.speed)),visibility:Math.round(d.visibility),sight:!!d.sight,
-    braking:d.braking,edge:Math.abs(d.lateral)>1.05,metres:Math.round(d.metres),dir:d.road.direction}
+const motor = new Motor()
+const keys: Record<string, keyof Controls> = {
+  ArrowUp: 'gas',
+  KeyW: 'gas',
+  ArrowDown: 'brake',
+  KeyS: 'brake',
+  Space: 'brake',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
 }
-function Brand(){return <div className="brand"><img src="/mark.svg" width={34} height={32} alt=""/> Kohra</div>}
+function read(d: Drive) {
+  return {
+    speed: Math.round(toKmh(d.speed)),
+    visibility: Math.round(d.visibility),
+    sight: !!d.sight,
+    braking: d.braking,
+    edge: Math.abs(d.lateral) > 1.05,
+    metres: Math.round(d.metres),
+    dir: d.road.direction,
+  }
+}
+function Brand() {
+  return (
+    <div className="brand">
+      <img src="/mark.svg" width={34} height={32} alt="" /> Kohra
+    </div>
+  )
+}
 
-export function Game(){
-  const drive=useRef(new Drive())
-  const input=useRef(neutral())
-  const canvas=useRef<HTMLCanvasElement>(null)
-  const [phase,setPhase]=useState<Phase>('menu')
-  const room=useRoom()
-  const [modal,setModal]=useState<'host'|'join'|null>(null)
-  const guest=room.role==='guide'
-  const [hud,setHud]=useState(read(drive.current))
-  const [sound,setSound]=useState(false)
-  const [help,setHelp]=useState(false)
-  const [count,setCount]=useState(3)
-  const [error,setError]=useState(false)
-  const [held,setHeld]=useState(neutral)
-  const state=useRef<Phase>('menu')
-  const readyAt=useRef(0)
-  useEffect(()=>{
-    const pin=new URL(location.href).searchParams.get('room')
-    if(pin&&/^[0-9]{6}$/.test(pin)){
-      history.replaceState({},'',location.pathname)
+function Gauge({ speed }: { speed: number }) {
+  return (
+    <div className="speed">
+      <svg viewBox="0 0 200 150" aria-hidden="true">
+        <path d="M20 133 A86 86 0 1 1 180 133" fill="none" stroke="#96b5ca44" strokeWidth="2" />
+        {Array.from({ length: 46 }, (_, i) => (
+          <path
+            key={i}
+            d={i % 5 ? 'M100 19v5' : 'M100 17v11'}
+            strokeWidth={i % 5 ? 1.6 : 2.3}
+            transform={'rotate(' + (-110 + (220 * i) / 45) + ' 100 101)'}
+            stroke={i * 2 > speed ? '#c7d9e268' : '#ffc051'}
+          />
+        ))}
+      </svg>
+      <span>{speed}</span>
+      <small>km/h</small>
+    </div>
+  )
+}
+
+export function Game() {
+  const drive = useRef(new Drive())
+  const input = useRef(neutral())
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [phase, setPhase] = useState<Phase>('menu')
+  const room = useRoom()
+  const [modal, setModal] = useState<'host' | 'join' | null>(null)
+  const guest = room.role === 'guide'
+  const [hud, setHud] = useState(read(drive.current))
+  const [sound, setSound] = useState(false)
+  const [help, setHelp] = useState(false)
+  const [count, setCount] = useState(3)
+  const [error, setError] = useState(false)
+  const [held, setHeld] = useState(neutral)
+  const state = useRef<Phase>('menu')
+  const readyAt = useRef(0)
+  useEffect(() => {
+    const pin = new URL(location.href).searchParams.get('room')
+    if (pin && /^[0-9]{6}$/.test(pin)) {
+      history.replaceState({}, '', location.pathname)
       setModal('join')
       room.open(pin)
     }
-  },[])
-  useEffect(()=>{
-    if(room.role!=='driver'||phase==='menu')return
-    const send=()=>room.send(snapshot(drive.current,state.current))
+  }, [])
+  useEffect(() => {
+    if (room.role !== 'driver' || phase === 'menu') return
+    const send = () => room.send(snapshot(drive.current, state.current))
     send()
-    if(phase!=='drive')return
-    const interval=setInterval(send,200)
-    return ()=>clearInterval(interval)
-  },[phase,room.role])
-  useEffect(()=>{if(room.warning)motor.cue(770,.3)},[room.warning])
-  const release=()=>{input.current=neutral();setHeld(neutral())}
-  function move(next:Phase) {
-    release();state.current=next;setPhase(next)
-    if(next!=='drive')motor.roll(0)
+    if (phase !== 'drive') return
+    const interval = setInterval(send, 200)
+    return () => clearInterval(interval)
+  }, [phase, room.role])
+  useEffect(() => {
+    if (room.warning) motor.cue(770, 0.3)
+  }, [room.warning])
+  const release = () => {
+    input.current = neutral()
+    setHeld(neutral())
   }
-  function start(fresh=false){
+  function move(next: Phase) {
+    release()
+    state.current = next
+    setPhase(next)
+    if (next !== 'drive') motor.roll(0)
+  }
+  function start(fresh = false) {
     setModal(null)
-    drive.current=new Drive(fresh?nextRoad():undefined)
+    drive.current = new Drive(fresh ? nextRoad() : undefined)
     setHud(read(drive.current))
-    readyAt.current=performance.now()
-    setCount(3);motor.cue(390)
+    readyAt.current = performance.now()
+    setCount(3)
+    motor.cue(390)
     move('ready')
   }
-  function exit(){room.leave();setModal(null);drive.current=new Drive();move('menu')}
-  function action(key:keyof Controls,down:boolean){
-    if(state.current!=='drive')return
-    input.current[key]=down;setHeld({...input.current})
+  function exit() {
+    room.leave()
+    setModal(null)
+    drive.current = new Drive()
+    move('menu')
   }
-  function pedal(key:keyof Controls){
-    return {className:'pedal '+key+(held[key]?' held':''),
-      onPointerDown:(e:React.PointerEvent<HTMLButtonElement>)=>{e.currentTarget.setPointerCapture(e.pointerId);action(key,true)},
-      onPointerUp:()=>action(key,false),onLostPointerCapture:()=>action(key,false),onPointerCancel:()=>action(key,false)}
+  function action(key: keyof Controls, down: boolean) {
+    if (state.current !== 'drive') return
+    if (key === 'brake' && down) drive.current.commitBrake()
+    input.current[key] = down
+    setHeld({ ...input.current })
   }
-  useEffect(()=>{
-    if(guest)return
-    let view:ReturnType<typeof highway>
-    try{view=highway(canvas.current!)}catch(e){console.error(e);setError(true);return}
-    let frame=0,previous=performance.now(),lastHUD=0,lastDraw=0,previousCount=3
-    const animate=(now:number)=>{
-      const delta=Math.max(0,Math.min(.10,(now-previous)/1000))
-      previous=now
-      const p=state.current,d=drive.current
-      if(p==='ready'){
-        const n=3-Math.floor((now-readyAt.current)/1000)
-        if(n!==previousCount){motor.cue(n>0?390:680);previousCount=n}
-        if(n<=0)move('drive')
+  function pedal(key: keyof Controls) {
+    return {
+      className: 'pedal ' + key + (held[key] ? ' held' : ''),
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        action(key, true)
+      },
+      onPointerUp: () => action(key, false),
+      onLostPointerCapture: () => action(key, false),
+      onPointerCancel: () => action(key, false),
+    }
+  }
+  useEffect(() => {
+    if (guest) return
+    let view: ReturnType<typeof highway>
+    try {
+      view = highway(canvas.current!)
+    } catch (e) {
+      console.error(e)
+      setError(true)
+      return
+    }
+    let frame = 0,
+      previous = performance.now(),
+      lastHUD = 0,
+      lastDraw = 0,
+      previousCount = 3
+    const animate = (now: number) => {
+      const delta = Math.max(0, Math.min(0.1, (now - previous) / 1000))
+      previous = now
+      const p = state.current,
+        d = drive.current
+      if (p === 'ready') {
+        const n = 3 - Math.floor((now - readyAt.current) / 1000)
+        if (n !== previousCount) {
+          motor.cue(n > 0 ? 390 : 680)
+          previousCount = n
+        }
+        if (n <= 0) move('drive')
         else setCount(n)
       }
-      if(p==='drive'){
-        const seen=!!d.sight
-        d.advance(delta,input.current)
-        if(!seen&&d.sight)motor.cue(185,.35)
-        if(now-lastHUD>=50||seen!==!!d.sight||d.done){
-          setHud(read(d));motor.roll(d.speed);lastHUD=now
+      if (p === 'drive') {
+        const seen = !!d.sight
+        d.advance(delta, input.current)
+        if (!seen && d.sight) motor.cue(185, 0.35)
+        if (now - lastHUD >= 50 || seen !== !!d.sight || d.done) {
+          setHud(read(d))
+          motor.roll(d.speed)
+          lastHUD = now
         }
-        if(d.done){motor.cue(d.remaining<.0001?75:570,.5);move('result')}
+        if (d.done) {
+          motor.cue(d.remaining < 0.0001 ? 75 : 570, 0.5)
+          move('result')
+        }
       }
-      if(p==='drive'||p==='ready'||now-lastDraw>65){
-        view.draw(d,p==='menu',now/1000);lastDraw=now
+      if (p === 'drive' || p === 'ready' || now - lastDraw > 65) {
+        view.draw(d, p === 'menu', now / 1000)
+        lastDraw = now
       }
-      frame=requestAnimationFrame(animate)
+      frame = requestAnimationFrame(animate)
     }
-    frame=requestAnimationFrame(animate)
-    const suspend=()=>{if(state.current==='drive'||state.current==='ready')move('pause')}
-    const press=(e:KeyboardEvent)=>{
-      if(e.code==='Escape'&&!e.repeat){
-        if(state.current==='drive')move('pause')
-        else if(state.current==='pause')move('drive')
+    frame = requestAnimationFrame(animate)
+    const suspend = () => {
+      if (state.current === 'drive' || state.current === 'ready') move('pause')
+    }
+    const press = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && !e.repeat) {
+        if (state.current === 'drive') move('pause')
+        else if (state.current === 'pause') move('drive')
         else setHelp(false)
       }
-      if(state.current==='drive'&&keys[e.code]){
+      if (state.current === 'drive' && keys[e.code]) {
         e.preventDefault()
-        if(!e.repeat)action(keys[e.code],true)
+        if (!e.repeat) action(keys[e.code], true)
       }
     }
-    const lift=(e:KeyboardEvent)=>{if(keys[e.code])action(keys[e.code],false)}
-    window.addEventListener('keydown',press)
-    window.addEventListener('keyup',lift)
-    document.addEventListener('visibilitychange',suspend)
-    window.addEventListener('blur',suspend)
-    return ()=>{
-      cancelAnimationFrame(frame);view.dispose()
-      window.removeEventListener('keydown',press);window.removeEventListener('keyup',lift)
-      document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend)
+    const lift = (e: KeyboardEvent) => {
+      if (keys[e.code]) action(keys[e.code], false)
     }
-  },[guest])
-  const volume=<button className="icon" aria-label={sound?'Mute':'Enable sound'} onClick={()=>{motor.set(!sound);setSound(motor.enabled);motor.cue(390)}}>{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button>
-  return <main>
-    <canvas ref={canvas} className="world" aria-label="First person view of the highway"/>
-    <div className="vignette"/>
-    {phase==='menu'&&!guest&&<div className="menu" inert={Boolean(modal||help||error)}>
-      <header><Brand/><div className="actions"><button className="help" onClick={()=>setHelp(true)}><CircleHelp size={17}/>How to play</button>{volume}</div></header>
-      <div className="hero">
-        <div className="overline"><span/> CO-OP DRIVING GAME</div>
-        <h1>KOHRA</h1>
-        <h3>One drives. One guides.</h3>
-        <p>Find your way home through the winter fog.</p>
-        <div className="choices">
-          <button className="main" onClick={()=>{setModal('host');room.open()}}><Users size={19}/>Host a drive</button>
-          <button className="minor" onClick={()=>setModal('join')}>Join room<ArrowRight size={18}/></button>
-          <button className="solo" onClick={()=>start()}><UserRound size={17}/>Drive solo</button>
+    window.addEventListener('keydown', press)
+    window.addEventListener('keyup', lift)
+    document.addEventListener('visibilitychange', suspend)
+    window.addEventListener('blur', suspend)
+    return () => {
+      cancelAnimationFrame(frame)
+      view.dispose()
+      window.removeEventListener('keydown', press)
+      window.removeEventListener('keyup', lift)
+      document.removeEventListener('visibilitychange', suspend)
+      window.removeEventListener('blur', suspend)
+    }
+  }, [guest])
+  const volume = (
+    <button
+      className="icon"
+      aria-label={sound ? 'Mute' : 'Enable sound'}
+      onClick={() => {
+        motor.set(!sound)
+        setSound(motor.enabled)
+        motor.cue(390)
+      }}
+    >
+      {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+    </button>
+  )
+  return (
+    <main>
+      <canvas ref={canvas} className="world" aria-label="First person view of the highway" />
+      <div className="vignette" />
+      {phase === 'menu' && !guest && (
+        <div className="menu" inert={Boolean(modal || help || error)}>
+          <header>
+            <Brand />
+            <div className="actions">
+              <button className="help" onClick={() => setHelp(true)}>
+                <CircleHelp size={17} />
+                How to play
+              </button>
+              {volume}
+            </div>
+          </header>
+          <div className="hero">
+            <div className="overline">
+              <span /> CO-OP DRIVING GAME
+            </div>
+            <h1>KOHRA</h1>
+            <h3>One drives. One guides.</h3>
+            <p>Find your way home through the winter fog.</p>
+            <div className="choices">
+              <button
+                className="main"
+                onClick={() => {
+                  setModal('host')
+                  room.open()
+                }}
+              >
+                <Users size={19} />
+                Host a drive
+              </button>
+              <button className="minor" onClick={() => setModal('join')}>
+                Join room
+                <ArrowRight size={18} />
+              </button>
+              <button className="solo" onClick={() => start()}>
+                <UserRound size={17} />
+                Drive solo
+              </button>
+            </div>
+          </div>
+          <footer>
+            <div>
+              <span className="route">NH 44</span> Towards Delhi <ArrowUpRight size={15} />
+            </div>
+            <div>
+              <CloudFog size={19} /> Dense fog <span className="dot" /> 40 m visibility
+            </div>
+          </footer>
         </div>
-      </div>
-      <footer><div><span className="route">NH 44</span> Towards Delhi <ArrowUpRight size={15}/></div><div><CloudFog size={19}/> Dense fog <span className="dot"/> 40 m visibility</div></footer>
-    </div>}
-    {guest?<Navigator room={room} exit={exit}/>:modal&&<Lobby join={modal==='join'} room={room} exit={exit} start={()=>start()}/>}
-    {(phase==='drive'||phase==='ready')&&<div className="cockpit">
-      <header><Brand/><div className="actions">{volume}<button className="icon" aria-label="Pause" onClick={()=>move('pause')}><Pause size={19}/></button></div></header>
-      <div className="sight"><CloudFog size={20}/>{hud.visibility} m <span>visibility</span></div>
-      {room.code&&<span className="paired"><Radio size={15}/> {room.ready?'Linked':'Rejoin'} · {room.code}</span>}
-      {room.warning&&!hud.sight&&<div className="call" role="status"><Radio size={16}/> {room.warning}</div>}
-      {room.error&&<span className="paired">Offline · Driving solo</span>}
-      {phase==='ready'?<div className="count"><h2>{count}</h2><b>Slow down before the fog.</b><span>Brake when the truck appears.</span></div>:
-        <div className="notice" role="status">{hud.sight?<strong>{hud.braking?'Braking':'Brake now'}</strong>:hud.speed===0?'Accelerate to continue':hud.edge?'Return to your lane':hud.metres<58?'Cruise on · Hold brake to slow':hud.metres<110?'Bend ahead':hud.metres<190?'Fog thickening':''}</div>}
-      <div className="dashboard">
-        <div className="wheel"><button {...pedal('left')} aria-label="Steer left"><ChevronLeft/></button><button {...pedal('right')} aria-label="Steer right"><ChevronRight/></button></div>
-        <div className="speed"><span>{hud.speed}</span><small>km/h</small></div>
-        <div className="feet"><button {...pedal('brake')}>Brake<small>Space</small></button><button {...pedal('gas')}>Gas<small>W</small></button></div>
-      </div>
-    </div>}
-    {phase==='pause'&&<div className="shade"><section className="panel"><label>NH 44 · Towards Delhi</label><h2>Paused</h2>
-      <button className="main full" onClick={()=>move('drive')}><Play size={17}/>Resume</button>
-      <button className="minor full" onClick={()=>start(true)}><RotateCcw size={17}/>Restart</button>
-      <button className="textbutton" onClick={exit}>Main menu</button>
-    </section></div>}
-    {phase==='result'&&drive.current.sight&&<Replay event={drive.current.sight} again={()=>start(true)} exit={exit}/>}
-    {help&&<div className="shade"><section className="panel" role="dialog" aria-label="How to play">
-      <div className="between"><label>Driver briefing</label><button className="icon" onClick={()=>setHelp(false)} aria-label="Close"><X size={18}/></button></div>
-      <h2>How to play</h2>
-      <p>You're cruising at 70 km/h. A truck has stopped beyond the bend. Slow down while you can still see the road.</p>
-      <p>Host a drive to pair a navigator. They can see upcoming bends and fog banks and send you warnings. Solo works without a partner.</p>
-      <div className="lines"><div><b>Steer</b><span>A / D or ← →</span></div><div><b>Brake</b><span>Space or ↓</span></div><div><b>Accelerate</b><span>W or ↑</span></div></div>
-      <p>Or hold the on-screen pedals. Releasing holds your speed. Once the truck appears, tap brake to commit to a full stop.</p>
-      <p className="caption">Simplified simulation · No real-world speed advice</p>
-      <button className="main full" onClick={()=>setHelp(false)}>Got it<ArrowRight size={18}/></button>
-    </section></div>}
-    {error&&!guest&&!modal&&<div className="shade"><section className="panel"><h2>WebGL unavailable</h2><p>Enable hardware acceleration or open this game in a browser with WebGL 2 support.</p><button className="main full" onClick={()=>setModal('join')}>Join as navigator</button></section></div>}
-  </main>
+      )}
+      {guest ? (
+        <Navigator room={room} exit={exit} />
+      ) : (
+        modal && <Lobby join={modal === 'join'} room={room} exit={exit} start={() => start()} />
+      )}
+      {(phase === 'drive' || phase === 'ready') && (
+        <div className="cockpit">
+          <header>
+            <Brand />
+            <div className="actions">
+              {volume}
+              <button className="icon" aria-label="Pause" onClick={() => move('pause')}>
+                <Pause size={19} />
+              </button>
+            </div>
+          </header>
+          <div className="sight">
+            <CloudFog size={20} />
+            {hud.visibility} m <span>visibility</span>
+          </div>
+          {room.code && (
+            <span className="paired">
+              <Radio size={15} /> {room.ready ? 'Linked' : 'Rejoin'} · {room.code}
+            </span>
+          )}
+          {room.warning && !hud.sight && (
+            <div className="call" role="status">
+              <Radio size={16} /> {room.warning}
+            </div>
+          )}
+          {room.error && <span className="paired">Offline · Driving solo</span>}
+          {phase === 'ready' ? (
+            <div className="count">
+              <h2>{count}</h2>
+              <b>Slow down before the fog.</b>
+              <span>Brake when the truck appears.</span>
+            </div>
+          ) : (
+            <div className="notice" role="status">
+              {hud.sight ? (
+                <strong>{hud.braking ? 'Braking' : 'Brake now'}</strong>
+              ) : hud.speed === 0 ? (
+                'Accelerate to continue'
+              ) : hud.edge ? (
+                'Return to your lane'
+              ) : hud.metres < 58 ? (
+                'Cruise on · Hold brake to slow'
+              ) : hud.metres < 110 ? (
+                'Bend ahead'
+              ) : hud.metres < 190 ? (
+                'Fog thickening'
+              ) : (
+                ''
+              )}
+            </div>
+          )}
+          <div className="dashboard">
+            <div className="wheel">
+              <button {...pedal('left')} aria-label="Steer left">
+                <ChevronLeft />
+              </button>
+              <button {...pedal('right')} aria-label="Steer right">
+                <ChevronRight />
+              </button>
+            </div>
+            <Gauge speed={hud.speed} />
+            <div className="feet">
+              <button {...pedal('brake')}>
+                Brake<small>Space</small>
+              </button>
+              <button {...pedal('gas')}>
+                Gas<small>W</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {phase === 'pause' && (
+        <div className="shade">
+          <section className="panel">
+            <label>NH 44 · Towards Delhi</label>
+            <h2>Paused</h2>
+            <button className="main full" onClick={() => move('drive')}>
+              <Play size={17} />
+              Resume
+            </button>
+            <button className="minor full" onClick={() => start(true)}>
+              <RotateCcw size={17} />
+              Restart
+            </button>
+            <button className="textbutton" onClick={exit}>
+              Main menu
+            </button>
+          </section>
+        </div>
+      )}
+      {phase === 'result' && drive.current.sight && (
+        <Replay event={drive.current.sight} again={() => start(true)} exit={exit} />
+      )}
+      {help && (
+        <div className="shade">
+          <section className="panel" role="dialog" aria-label="How to play">
+            <div className="between">
+              <label>Driver briefing</label>
+              <button className="icon" onClick={() => setHelp(false)} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+            <h2>How to play</h2>
+            <p>
+              You're cruising at 70 km/h. A truck has stopped beyond the bend. Slow down while you
+              can still see the road.
+            </p>
+            <p>
+              Host a drive to pair a navigator. They can see upcoming bends and fog banks and send
+              you warnings. Solo works without a partner.
+            </p>
+            <div className="lines">
+              <div>
+                <b>Steer</b>
+                <span>A / D or ← →</span>
+              </div>
+              <div>
+                <b>Brake</b>
+                <span>Space or ↓</span>
+              </div>
+              <div>
+                <b>Accelerate</b>
+                <span>W or ↑</span>
+              </div>
+            </div>
+            <p>
+              Or hold the on-screen pedals. Releasing holds your speed. Once the truck appears, tap
+              brake to commit to a full stop.
+            </p>
+            <p className="caption">Simplified simulation · No real-world speed advice</p>
+            <button className="main full" onClick={() => setHelp(false)}>
+              Got it
+              <ArrowRight size={18} />
+            </button>
+          </section>
+        </div>
+      )}
+      {error && !guest && !modal && (
+        <div className="shade">
+          <section className="panel">
+            <h2>WebGL unavailable</h2>
+            <p>Enable hardware acceleration or open this game in a browser with WebGL 2 support.</p>
+            <button className="main full" onClick={() => setModal('join')}>
+              Join as navigator
+            </button>
+          </section>
+        </div>
+      )}
+    </main>
+  )
 }

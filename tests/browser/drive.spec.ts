@@ -1,8 +1,8 @@
-import {test,expect} from '@playwright/test'
+import { test, expect } from '@playwright/test'
 
-test('solo keyboard, pause, stop, replay and retry',async({page})=>{
-  const errors:string[]=[]
-  page.on('pageerror',e=>errors.push(e.message))
+test('solo keyboard, pause, stop, replay and retry', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
   await page.getByText('Drive solo').click()
   await expect(page.locator('.notice')).toBeVisible()
@@ -15,7 +15,7 @@ test('solo keyboard, pause, stop, replay and retry',async({page})=>{
   await page.keyboard.down('w')
   await expect(page.locator('.speed span')).toHaveText(/^(4[5-9]|5[0-5])$/)
   await page.keyboard.up('w')
-  await page.getByText('Brake now').waitFor({timeout:58000})
+  await page.getByText('Brake now').waitFor({ timeout: 58000 })
   await page.keyboard.down('Space')
   await expect(page.getByText('Stopped in time')).toBeVisible()
   await page.keyboard.up('Space')
@@ -27,35 +27,55 @@ test('solo keyboard, pause, stop, replay and retry',async({page})=>{
   expect(errors).toEqual([])
 })
 
-test('co-op host, code and link join, navigator control and shared crash',async({browser,page})=>{
-  const guest=await browser.newPage({viewport:{width:390,height:844},hasTouch:true})
+test('co-op host, code and link join, navigator control and shared crash', async ({
+  browser,
+  page,
+}) => {
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   await guest.goto('/')
   await guest.getByText('Join room').tap()
   await guest.getByLabel('Room code').fill('000000')
-  await guest.getByRole('dialog').getByRole('button',{name:'Join room'}).tap()
+  await guest.getByRole('dialog').getByRole('button', { name: 'Join room' }).tap()
   await expect(guest.getByRole('alert')).toContainText('not found')
   await page.goto('/')
   await page.getByText('Host a drive').click()
   await expect(page.locator('.code')).toHaveText(/^\d{6}$/)
-  const code=await page.locator('.code').innerText()
+  const code = await page.locator('.code').innerText()
   await guest.getByLabel('Room code').fill(code)
-  await guest.getByRole('dialog').getByRole('button',{name:'Join room'}).tap()
+  await guest.getByRole('dialog').getByRole('button', { name: 'Join room' }).tap()
   await expect(guest.getByText("You're connected")).toBeVisible()
-  const third=await browser.newPage({viewport:{width:335,height:620}})
-  await third.goto('/?room='+code)
+  const third = await browser.newPage({ viewport: { width: 335, height: 620 } })
+  await third.goto('/?room=' + code)
   await expect(third.getByRole('alert')).toContainText('already')
   await page.getByText('Start drive').click()
   await expect(page.locator('.notice')).toBeVisible()
-  await guest.getByText('Slow down',{exact:true}).tap()
+  await guest.getByText('Slow down', { exact: true }).tap()
   await expect(page.locator('.call')).toContainText('Slow down')
   await guest.close()
   await expect(page.locator('.paired')).toContainText('Rejoin')
-  await third.goto('/?room='+code)
+  await third.goto('/?room=' + code)
   await expect(third.locator('.map')).toBeVisible()
   await expect(page.locator('.paired')).toContainText('Linked')
-  await expect(page.getByText('Collision')).toBeVisible({timeout:55000})
+  await expect(page.getByText('Collision')).toBeVisible({ timeout: 55000 })
   await expect(third.getByText('Collision')).toBeVisible()
   await page.getByLabel('Main menu').click()
   await expect(third.getByRole('alert')).toContainText('closed')
   await third.close()
+})
+
+test('replay API accepts a valid run, rejects malformed telemetry and stays offline by default', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const results = await page.evaluate(async () => {
+    const post = (speed: number) =>
+      fetch('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ speed, visibility: 40, reaction: 1 }),
+      })
+    const good = await post(70 / 3.6)
+    return [good.status, await good.json(), (await post(-3)).status]
+  })
+  expect(results).toEqual([200, { source: 'local', lesson: 'entry' }, 400])
 })
