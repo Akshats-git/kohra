@@ -1,0 +1,41 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Private, synchronous replay reviewer for Kohra
+Parameters:
+  CoachModel:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^amazon[.][a-zA-Z0-9.:-]+$'
+    Description: Optional regional Amazon foundation model ID supporting Converse
+Conditions:
+  WithModel: !Not [!Equals [!Ref CoachModel, '']]
+Resources:
+  Reviewer:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: kohra-review
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      CodeUri: .build/review/
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 5
+      Environment:
+        Variables:
+          COACH_MODEL: !Ref CoachModel
+      Policies:
+        - !If
+          - WithModel
+          - Statement:
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${CoachModel}
+          - !Ref AWS::NoValue
+  ReviewLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Reviewer}
+      RetentionInDays: 7
+Outputs:
+  ReviewArn:
+    Value: !GetAtt Reviewer.Arn

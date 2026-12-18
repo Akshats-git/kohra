@@ -144,3 +144,5 @@ footer{color:#d2dce0;letter-spacing:1.1px;line-height:1.3;font-size:11px}
   .call{top:58%}.hero{margin-bottom:3vh}
 }
 @media(max-height:550px) and (orientation:landscape){.paired{top:auto;bottom:84px}.choices{max-width:none}.solo{width:auto}.sight{height:38px}.call{top:55%}}
+
+.tip{margin-top:16px;border-top:1px solid var(--line);padding-top:13px}.tip p{font-size:14px;margin:5px 0 0}.tip label{font-size:10px}

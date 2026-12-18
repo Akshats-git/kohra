@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Play, RotateCcw, House, ArrowRight } from 'lucide-react'
 import { clamp, stopping, toKmh, type Encounter } from '../game/drive'
+import { checkedReview,inspect,lessons,type Review } from '../game/review'
 
 function Lane({event,t,alt}:{event:Encounter;t:number;alt:boolean}){
   const run=stopping(event)
@@ -19,7 +20,17 @@ function Lane({event,t,alt}:{event:Encounter;t:number;alt:boolean}){
   </div>
 }
 
-export function Replay({event,again,exit,guest=false,tip}:{event:Encounter;again:()=>void;exit:()=>void;guest?:boolean;tip?:string}){
+export function Replay({event,again,exit,guest=false}:{event:Encounter;again:()=>void;exit:()=>void;guest?:boolean}){
+  const [coach,setCoach]=useState<Review>(()=>({lesson:inspect(event).lesson,source:'local'}))
+  useEffect(()=>{
+    if(guest)return
+    const controller=new AbortController()
+    const timeout=setTimeout(()=>controller.abort(),5000)
+    fetch('/api/review',{method:'POST',body:JSON.stringify(event),headers:{'Content-Type':'application/json'},signal:controller.signal})
+      .then(r=>r.json()).then(r=>{if(checkedReview(r,event))setCoach(r)})
+      .catch(()=>{}).finally(()=>clearTimeout(timeout))
+    return ()=>{clearTimeout(timeout);controller.abort()}
+  },[event,guest])
   const original=stopping(event)
   const kmh=toKmh(event.speed)
   const [speed,setSpeed]=useState(clamp(Math.round(kmh)+(original.hit?-20:20),5,100))
@@ -54,7 +65,8 @@ export function Replay({event,again,exit,guest=false,tip}:{event:Encounter;again
       <button className="icon" onClick={()=>{setScrub(false);setId(x=>x+1)}} aria-label="Replay both"><Play size={17}/></button>
     </div>
     <div className="caption">Same input · {event.visibility} m visibility · 5 m/s² braking</div>
-    {tip && <p className="tip">{tip}</p>}
+    <div className="tip"><label>{coach.source==='local'?'Debrief':coach.source==='lambda'?'AWS Lambda review':'Amazon Bedrock review'}</label>
+      <p>{lessons[coach.lesson]}</p></div>
     {guest?<p>Waiting for the driver to retry…</p>:<button className="main full" onClick={again}><RotateCcw size={17}/>Drive again <ArrowRight className="end" size={18}/></button>}
   </section></div>
 }
