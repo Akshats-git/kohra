@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+.aws/
+.aws-sam/
+.env*
+!.env.example
+*.pem
+*.key
+*.log
+.DS_Store
+work/
