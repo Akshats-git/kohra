@@ -13,6 +13,7 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
     "build:review": "esbuild server/reviewer.ts --bundle --platform=node --target=node24 --format=cjs --outfile=.build/review/index.cjs",
+    "demo:record": "npm run build && node scripts/record-demo.mjs",
     "play": "npm run build && vite preview --host 0.0.0.0",
     "format": "prettier --write src server tests vite.config.ts playwright.config.ts"
   },

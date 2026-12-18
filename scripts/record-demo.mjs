@@ -1,0 +1,109 @@
+// Record two actual clients of the local relay. The browser clocks advance one
+// frame at a time so a slow software renderer doesn't speed up the reaction.
+import { chromium, expect } from '@playwright/test'
+import { preview } from 'vite'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+const fps = 24
+const output = 'work/kohra-rehearsal.mp4'
+execFileSync('ffmpeg', ['-version'])
+process.env.KOHRA_REVIEW_ARN = ''
+const server = await preview({ preview: { host: '127.0.0.1', port: 4492, strictPort: true } })
+const base = server.resolvedUrls.local[0]
+const frames = await mkdtemp(join(tmpdir(), 'kohra-'))
+let browser
+
+try {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--enable-unsafe-swiftshader'],
+  })
+  const driver = await browser.newPage({ viewport: { width: 912, height: 720 } })
+  const guide = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true })
+  const clients = [driver, guide]
+  for (const page of clients) {
+    page.setDefaultTimeout(15000)
+    page.on('pageerror', (e) => console.error(e))
+    const start = new Date('2026-12-18T20:00:00+05:30')
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(new Date(start.getTime() + 1000))
+  }
+  await driver.goto(base)
+  await driver.getByText('Host a drive').click()
+  const code = await driver.locator('.code').innerText()
+  await guide.goto(base + '?room=' + code)
+  await expect(guide.getByText("You're connected")).toBeVisible()
+  await Promise.all(clients.map((p) => p.evaluate(() => document.fonts.ready)))
+  await driver.getByText('Start drive').click()
+  await expect(guide.locator('.map')).toBeVisible()
+
+  const ms = (i) => Math.round((i * 1000) / fps)
+  let sawTruck = -1,
+    finished = -1
+  for (let i = 0; i < fps * 45; i++) {
+    // A real Slow down call, a short pedal hold, then brake one simulation
+    // second after the first visible truck frame. No game state is injected.
+    if (i === 5 * fps) {
+      await guide.getByRole('button', { name: 'Slow down' }).tap()
+      await expect(driver.locator('.call')).toHaveText('Slow down')
+    }
+    if (i === 5.5 * fps) await driver.keyboard.down('Space')
+    if (i === 5.5 * fps + 27) await driver.keyboard.up('Space')
+    if (sawTruck !== -1 && i === sawTruck + fps + 1) await driver.keyboard.press('Space')
+    await Promise.all(clients.map((p) => p.clock.fastForward(ms(i + 1) - ms(i))))
+    if (sawTruck === -1 && (await driver.getByText('Brake now').isVisible())) sawTruck = i
+    if (finished === -1 && (await driver.locator('.report').isVisible())) {
+      finished = i
+      await expect(guide.locator('.report')).toBeVisible()
+    }
+    await Promise.all(
+      clients.map((p, index) =>
+        p.screenshot({
+          path: join(frames, index + '-' + String(i).padStart(4, '0') + '.jpg'),
+          quality: 94,
+        }),
+      ),
+    )
+    if (i % (fps * 4) === 0) console.log('Recorded', i / fps, 'seconds')
+    if (finished !== -1 && i - finished >= fps * 7) break
+  }
+  for (const page of clients) {
+    await expect(page.locator('.outcome .good')).toBeVisible()
+    await expect(page.locator('.alt .bad')).toBeVisible()
+    await expect(page.locator('.radioLog')).toContainText('70 → 50 km/h')
+  }
+  await mkdir('work', { recursive: true })
+  execFileSync(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-y',
+      ...clients.flatMap((_, i) => [
+        '-framerate',
+        String(fps),
+        '-i',
+        join(frames, i + '-%04d.jpg'),
+      ]),
+      '-filter_complex',
+      '[0:v]pad=920:720:0:0:color=0x03080c[left];[left][1:v]hstack,format=yuv420p',
+      '-c:v',
+      'libx264',
+      '-crf',
+      '17',
+      '-movflags',
+      '+faststart',
+      output,
+    ],
+    { stdio: 'inherit' },
+  )
+  console.log('Saved', output)
+} finally {
+  await browser?.close()
+  await server.close()
+  await rm(frames, { recursive: true, force: true })
+}

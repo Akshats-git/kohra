@@ -25,9 +25,13 @@ The two-device command serves the build on all local interfaces. Stop it with Ct
 
 Release both pedals to hold your speed. The car follows the bend with light steering assistance. Once the truck appears, one brake press commits to a full stop. The navigator sees the bend and upcoming visibility, and can send warnings before the truck is visible.
 
+The navigator compares the visibility in the next fog bank with a simulated stop at the displayed speed after a one-second delay. At 70 km/h that stop takes 57.3 m. With only 40 m visible, the navigator sees **17.3 m short**. They can call **Slow down** and see the estimate change as the driver responds. The white tick marks the end of the visible road. The navigator never sees the hidden truck's position.
+
 ## What the replay means
 
-The two lanes show the actual run and an adjustable comparison. Both use the same visible distance, brake delay and constant braking of 5 m/s². The game tracks delay in simulation time. It assumes a level road and constant speed during the response. If you never braked, both cars coast. Try changing speed and replaying after a run where you did brake.
+The first lane shows the recorded drive. The second starts at the displayed speed when the first warning reached the driver, if that speed changed and is within the slider range. Otherwise it starts 20 km/h faster after a stop or slower after a collision, within the slider limits. Drag **What if** to explore another speed. Pause or scrub the shared clock to see where each car started braking.
+
+Both lanes use the same visibility, recorded brake delay and constant braking of 5 m/s². The model assumes a level road and constant speed during the delay. If you never braked, both cars coast by default. You can try a hypothetical one-second delay on the second car alone. Neither changing the comparison nor scrubbing the replay changes the recorded event sent for review.
 
 The exercise illustrates how much stopping distance changes with speed. This simplified model cannot determine a safe driving speed, test real reflexes or give road advice.
 
@@ -37,6 +41,10 @@ The exercise illustrates how much stopping distance changes with speed. This sim
 - The driver's browser runs the simulation at a fixed step. The WebSocket relay sends about five snapshots per second. The passenger can send one of four warnings. Neither device needs a live video stream.
 - The [AWS reviewer](docs/aws.md) is optional. It takes three numeric fields, recalculates the result and can request a coaching choice from Bedrock. Local feedback works even when the service times out. The browser never needs cloud credentials.
 - The current relay and optional reviewer endpoint run in the Node process. Hosting only the static files in `dist/` supports the solo loop but leaves those routes unavailable. There is no public cloud deployment yet.
+
+## Rehearse the demo
+
+See the [two-screen walkthrough](docs/demo.md) for a short live demo. To make a silent side-by-side recording locally, install Playwright Chromium and FFmpeg with libx264, then run `npm run demo:record`. This writes `work/kohra-rehearsal.mp4` and uses the offline reviewer.
 
 ## Verification
 
@@ -48,6 +56,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The Playwright suite launches its own loopback preview on port 4488. It covers solo controls, a stop and retry, two-player pairing, occupied rooms, a navigator leaving and rejoining, collision replay and the local reviewer endpoint. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The Playwright suite launches its own loopback preview on port 4488. It covers solo controls, a stop and retry, two-player pairing, occupied rooms, a navigator leaving and rejoining, collision replay, hypothetical braking, timeline controls, overlapping inputs, viewport rotation, sound controls and the local reviewer endpoint. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 [Build plan](docs/plan.md) · [AWS setup](docs/aws.md) · [Third-party licenses](public/THIRD_PARTY.txt)
