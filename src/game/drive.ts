@@ -75,6 +75,7 @@ export class Drive {
       const accel = input.brake ? -DECEL : input.gas ? 3.6 : 0
       const prev = this.speed
       this.speed = clamp(prev + STEP * accel, 0, 90/3.6)
+      if(this.speed < .05 && input.brake) this.speed = 0
       const ds = (prev + this.speed) * .5 * STEP
       // Light steering assist keeps the car following the road when the controls are released.
       this.steer += (Number(input.right) - Number(input.left) - this.steer) * STEP * 7
