@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react'
 import type { FromServer, Snapshot, Warning } from './protocol'
-export function useRoom() {
+export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const socket = useRef<WebSocket | null>(null)
   const [code, setCode] = useState('')
   const [role, setRole] = useState<'driver' | 'guide' | null>(null)
@@ -47,6 +47,7 @@ export function useRoom() {
           setReady(msg.connected)
           break
         case 'warning':
+          if (!acceptWarning(msg.text)) break
           setWarning(msg.text)
           clearTimeout(timer.current)
           timer.current = window.setTimeout(() => setWarning(null), 2000)
@@ -70,12 +71,13 @@ export function useRoom() {
   }
   function send(data: Snapshot | Warning) {
     const ws = socket.current
-    if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 16384)
-      ws.send(
-        JSON.stringify(
-          typeof data === 'string' ? { type: 'warning', text: data } : { type: 'state', data },
-        ),
-      )
+    if (ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 16384) return false
+    ws.send(
+      JSON.stringify(
+        typeof data === 'string' ? { type: 'warning', text: data } : { type: 'state', data },
+      ),
+    )
+    return true
   }
   useEffect(
     () => () => {

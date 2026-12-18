@@ -3,6 +3,8 @@ import { toKmh, type Drive, type Encounter } from '../game/drive.ts'
 export type Phase = 'menu' | 'ready' | 'drive' | 'pause' | 'result'
 export const warnings = ['Fog ahead', 'Slow down', 'Bend left', 'Bend right'] as const
 export type Warning = (typeof warnings)[number]
+/** Stamped by the driver at receipt. Speed is in displayed km/h, like the live HUD. */
+export type Callout = { text: Warning; speed: number }
 export type Snapshot = {
   phase: Phase
   metres: number
@@ -10,16 +12,20 @@ export type Snapshot = {
   visibility: number
   limit: number
   dir: number
+  seen: boolean
+  call: Callout | null
   result: Encounter | null
 }
-export function snapshot(d: Drive, phase: Phase): Snapshot {
+export function snapshot(d: Drive, phase: Phase, call: Callout | null = null): Snapshot {
   return {
     phase,
     metres: Math.round(d.metres),
-    speed: Math.round(toKmh(d.speed)),
+    speed: d.done ? 0 : Math.round(toKmh(d.speed)),
     visibility: Math.round(d.visibility),
     limit: d.road.visibility,
     dir: d.road.direction,
+    call,
+    seen: !!d.sight,
     result: phase === 'result' ? d.sight : null,
   }
 }
@@ -43,7 +49,10 @@ export function validState(s: Snapshot) {
     within(s.visibility, 10, 120) &&
     within(s.limit, 10, 120) &&
     (s.dir === 1 || s.dir === -1) &&
-    (s.phase === 'result' ? isEncounter(s.result!) : s.result === null)
+    typeof s.seen === 'boolean' &&
+    (s.call === null ||
+      (s.call && warnings.includes(s.call.text) && within(s.call.speed, 0, 90))) &&
+    (s.phase === 'result' ? s.seen && isEncounter(s.result!) : s.result === null)
   )
 }
 export type FromServer =

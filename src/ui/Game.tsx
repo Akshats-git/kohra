@@ -22,7 +22,7 @@ import { Motor } from '../game/audio'
 import { Replay } from './Replay'
 import { Lobby, Navigator } from './Room'
 import { useRoom } from '../net/useRoom'
-import { snapshot, type Phase } from '../net/protocol'
+import { snapshot, type Callout, type Phase } from '../net/protocol'
 
 const motor = new Motor()
 const keys: Record<string, keyof Controls> = {
@@ -84,7 +84,15 @@ export function Game() {
   const active = useRef(new Map<string, keyof Controls>())
   const canvas = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('menu')
-  const room = useRoom()
+  const state = useRef<Phase>('menu')
+  const firstCall = useRef<Callout | null>(null)
+  const room = useRoom((text) => {
+    const d = drive.current
+    if (state.current !== 'drive' || d.sight) return false
+    firstCall.current ??= { text, speed: Math.round(toKmh(d.speed)) }
+    motor.cue(770, 0.3)
+    return true
+  })
   const [modal, setModal] = useState<'host' | 'join' | null>(null)
   const guest = room.role === 'guide'
   const [hud, setHud] = useState(read(drive.current))
@@ -93,7 +101,6 @@ export function Game() {
   const [count, setCount] = useState(3)
   const [error, setError] = useState(false)
   const [held, setHeld] = useState(neutral)
-  const state = useRef<Phase>('menu')
   const readyAt = useRef(0)
   useEffect(() => {
     const pin = new URL(location.href).searchParams.get('room')
@@ -105,15 +112,12 @@ export function Game() {
   }, [])
   useEffect(() => {
     if (room.role !== 'driver' || phase === 'menu') return
-    const send = () => room.send(snapshot(drive.current, state.current))
+    const send = () => room.send(snapshot(drive.current, state.current, firstCall.current))
     send()
     if (phase !== 'drive') return
     const interval = setInterval(send, 200)
     return () => clearInterval(interval)
   }, [phase, room.role])
-  useEffect(() => {
-    if (room.warning) motor.cue(770, 0.3)
-  }, [room.warning])
   const release = () => {
     active.current.clear()
     input.current = neutral()
@@ -127,6 +131,7 @@ export function Game() {
   }
   function start(fresh = false) {
     setModal(null)
+    firstCall.current = null
     drive.current = new Drive(fresh ? nextRoad() : undefined)
     setHud(read(drive.current))
     readyAt.current = performance.now()
@@ -353,7 +358,7 @@ export function Game() {
               <Radio size={15} /> {room.ready ? 'Linked' : 'Rejoin'} · {room.code}
             </span>
           )}
-          {room.warning && !hud.sight && (
+          {phase === 'drive' && firstCall.current && room.warning && !hud.sight && (
             <div className="call" role="status">
               <Radio size={16} /> {room.warning}
             </div>
@@ -431,7 +436,12 @@ export function Game() {
         </div>
       )}
       {phase === 'result' && drive.current.sight && (
-        <Replay event={drive.current.sight} again={() => start(true)} exit={exit} />
+        <Replay
+          call={firstCall.current}
+          event={drive.current.sight}
+          again={() => start(true)}
+          exit={exit}
+        />
       )}
       {help && (
         <div className="shade">

@@ -49,6 +49,7 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await expect(third.getByRole('alert')).toContainText('already')
   await page.getByText('Start drive').click()
   await expect(page.locator('.notice')).toBeVisible()
+  await expect(guest.locator('.forecast')).toContainText('17.3 m short')
   await guest.getByText('Slow down', { exact: true }).tap()
   await expect(page.locator('.call')).toContainText('Slow down')
   await guest.close()
@@ -58,6 +59,10 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await expect(page.locator('.paired')).toContainText('Linked')
   await expect(page.getByText('Collision')).toBeVisible({ timeout: 55000 })
   await expect(third.getByText('Collision')).toBeVisible()
+  for (const player of [page, third]) {
+    await expect(player.locator('.radioLog')).toContainText('Slow down')
+    await expect(player.locator('.radioLog')).toContainText('70 → 70 km/h')
+  }
   await page.getByLabel('Main menu').click()
   await expect(third.getByRole('alert')).toContainText('closed')
   await third.close()

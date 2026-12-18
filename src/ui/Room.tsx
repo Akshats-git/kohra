@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   CornerDownLeft,
   CornerDownRight,
 } from 'lucide-react'
+import { previewStop } from '../game/comparison'
 import { centre, heading } from '../game/drive'
 import type { Room } from '../net/useRoom'
 import { Replay } from './Replay'
@@ -101,51 +102,121 @@ export function Lobby({
 
 function Route({ info: s }: { info: Snapshot }) {
   const road = { truck: 0, visibility: s.limit, direction: s.dir }
-  const x = (z: number) => 140 + (centre(road, z) - 7 * s.dir) * 6
-  const y = (z: number) => 236 + (s.metres - z) * 1.1
-  const line = Array.from({ length: 126 }, (_, i) => x(i * 5) + ',' + y(i * 5)).join(' ')
+  const x = (z: number) => 170 + (centre(road, z) - 7 * s.dir) * 6
+  const y = (z: number) => 173 + (s.metres - z) * 0.83
+  const line = Array.from({ length: 65 }, (_, i) => {
+    const m = s.metres + (i - 12) * 5
+    return x(m) + ',' + y(m)
+  }).join(' ')
+  const status =
+    s.phase === 'pause'
+      ? 'Driver paused'
+      : s.phase === 'ready'
+        ? 'Drive starting…'
+        : s.seen
+          ? 'Truck in sight'
+          : s.metres < 95
+            ? 'Fog in ' + (95 - s.metres) + ' m'
+            : s.metres < 215
+              ? 'Visibility dropping'
+              : 'Dense fog'
   return (
-    <svg viewBox="0 0 280 300" className="map" aria-label="Upcoming highway and fog bank">
-      <defs>
-        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse" y={y(0) % 20}>
-          <path d="M20 0H0V20" fill="none" stroke="#89aece" opacity=".14" />
-        </pattern>
-        <pattern id="mist" width="26" height="13" patternUnits="userSpaceOnUse">
-          <path d="M2 9h16" fill="none" stroke="#a5dcdf" opacity=".38" strokeLinecap="round" />
-        </pattern>
-      </defs>
-      <rect width="280" height="300" fill="url(#grid)" />
-      <rect width="280" height="750" y={y(95) - 750} fill="url(#mist)" />
-      <polyline points={line} stroke="#304857" strokeWidth="32" fill="none" />
-      <polyline points={line} stroke="#faba4f" strokeWidth="3" fill="none" strokeDasharray="7 6" />
-      <g
-        transform={
-          'translate(' +
-          x(s.metres) +
-          ' 236) rotate(' +
-          (Math.atan((heading(road, s.metres) * 6) / 1.1) * 180) / Math.PI +
-          ')'
-        }
-      >
-        <circle r="22" fill="#ffbd52" opacity=".21" />
-        <path d="M0 -17 11 12 0 7 -11 12Z" fill="#ffbd52" stroke="#1b232d" strokeWidth="2" />
-      </g>
-    </svg>
+    <div className="routeView">
+      <svg viewBox="0 0 340 216" className="map" aria-label="Upcoming highway and fog bank">
+        <defs>
+          <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse" y={y(0) % 24}>
+            <path d="M24 0H0V24" fill="none" stroke="#89aece" opacity=".12" />
+          </pattern>
+          <linearGradient id="mist" x2="0" y2="1">
+            <stop stopColor="#8db4c9" stopOpacity=".35" />
+            <stop offset="1" stopColor="#78bddb" stopOpacity=".06" />
+          </linearGradient>
+          <pattern
+            id="fogStrokes"
+            width="42"
+            height="17"
+            patternUnits="userSpaceOnUse"
+            y={y(95) % 17}
+          >
+            <path
+              d="M3 5h17m7 8h8"
+              stroke="#a5dcdf"
+              opacity=".22"
+              strokeLinecap="round"
+              strokeWidth="2"
+            />
+          </pattern>
+        </defs>
+        <rect width="340" height="216" fill="url(#grid)" />
+        <polyline points={line} stroke="#627b86" strokeWidth="40" fill="none" />
+        <polyline points={line} stroke="#203645" strokeWidth="36" fill="none" />
+        <polyline
+          points={line}
+          stroke="#88a1b4"
+          strokeWidth="2"
+          fill="none"
+          strokeDasharray="8 8"
+          strokeDashoffset={-y(0)}
+        />
+        <rect width="340" height={y(95)} fill="url(#mist)" />
+        <rect width="340" height={y(95)} fill="url(#fogStrokes)" />
+        <path d={'M0 ' + y(95) + 'h340'} stroke="#84cfd1" strokeDasharray="5 5" />
+        <g
+          transform={`translate(${x(s.metres)} 173) rotate(${(Math.atan((heading(road, s.metres) * 6) / 0.83) * 180) / Math.PI})`}
+        >
+          <circle r="24" fill="#ffbd52" opacity=".18" />
+          <circle r="24" stroke="#ffbd52" fill="none" opacity=".46" />
+          <path d="M0 -17 11 12 0 7 -11 12Z" fill="#ffbd52" stroke="#1b232d" strokeWidth="2" />
+        </g>
+      </svg>
+      <div className="routeStatus">
+        <b>{status}</b>
+        <span>{s.metres < 205 ? (s.dir > 0 ? 'Right' : 'Left') + ' bend' : 'Straight ahead'}</span>
+      </div>
+      <span className="route">NH 44</span>
+    </div>
   )
 }
+
+function Forecast({ info: s }: { info: Snapshot }) {
+  const { needed, margin } = previewStop(s.speed, s.limit)
+  const extent = Math.max(s.limit, needed, 1)
+  return (
+    <div className={'forecast' + (margin < 0 ? ' short' : '')}>
+      <div className="between">
+        <label>Fog ahead · {s.limit} m</label>
+        <strong>
+          {Math.abs(margin).toFixed(1)} m {margin < 0 ? 'short' : 'clear'}
+        </strong>
+      </div>
+      <div className="distanceBar" aria-hidden="true">
+        <div style={{ width: (100 * needed) / extent + '%' }} />
+        <i style={{ left: (100 * s.limit) / extent + '%' }} />
+      </div>
+      <p>
+        With a 1 s delay, stopping takes <b>{needed.toFixed(1)} m</b>.
+      </p>
+    </div>
+  )
+}
+
 export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
   const s = room.remote
   const [sent, setSent] = useState<Warning | null>(null)
+  useEffect(() => {
+    if (!sent) return
+    const timer = setTimeout(() => setSent(null), 800)
+    return () => clearTimeout(timer)
+  }, [sent])
   function alertDriver(w: Warning) {
-    room.send(w)
-    setSent(w)
-    setTimeout(() => setSent(null), 800)
+    if (room.send(w)) setSent(w)
   }
-  if (s?.result) return <Replay key="guest" guest event={s.result} exit={exit} again={() => {}} />
+  if (s?.result) return <Replay guest event={s.result} call={s.call} exit={exit} again={() => {}} />
   const right = (s?.dir ?? 1) > 0
+  const locked = !!sent || s?.phase !== 'drive' || s.seen
   return (
     <div className="navigator">
-      <section>
+      <section className={s ? 'guidance' : ''}>
         <div className="between">
           <button className="icon" aria-label="Leave room" onClick={exit}>
             <ArrowLeft size={17} />
@@ -157,8 +228,8 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
             <Radio color="#ffc051" size={52} />
             <h2>You're connected</h2>
             <p>
-              Tell your driver when the road bends or visibility drops. Waiting for the driver to
-              start.
+              Watch the fog ahead. If the driver needs more road than they can see, tap Slow down.
+              Waiting for the driver to start.
             </p>
           </div>
         ) : (
@@ -169,45 +240,46 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
                 <b>{s.speed} km/h</b>
               </div>
               <div>
-                <label>Visibility</label>
+                <label>Visibility now</label>
                 <b>{s.visibility} m</b>
               </div>
             </div>
             <Route info={s} />
-            <h3>
-              {s.phase === 'pause'
-                ? 'Driver paused'
-                : s.phase === 'ready'
-                  ? 'Drive starting…'
-                  : s.metres < 95
-                    ? 'Fog in ' + (95 - s.metres) + ' m'
-                    : s.metres < 215
-                      ? 'Visibility dropping'
-                      : 'Dense fog'}
-            </h3>
-            <p>
-              {s.metres < 205 ? (right ? 'Right' : 'Left') + ' bend · ' : ''}Visibility ahead{' '}
-              {s.limit} m
-            </p>
+            {s.seen ? (
+              <div className="forecast">
+                <label>Driver in control</label>
+                <p>Watch for the braking replay.</p>
+              </div>
+            ) : (
+              <Forecast info={s} />
+            )}
             <div className="pings">
               <button
                 className="minor"
-                disabled={s.metres > 210}
+                disabled={locked || s.metres >= 205}
                 onClick={() => alertDriver(right ? 'Bend right' : 'Bend left')}
               >
                 {right ? <CornerDownRight /> : <CornerDownLeft />}Bend {right ? 'right' : 'left'}
               </button>
-              <button className="minor" onClick={() => alertDriver('Fog ahead')}>
+              <button className="minor" disabled={locked} onClick={() => alertDriver('Fog ahead')}>
                 <CloudFog />
                 Fog ahead
               </button>
-              <button className="main" onClick={() => alertDriver('Slow down')}>
+              <button className="main" disabled={locked} onClick={() => alertDriver('Slow down')}>
                 <OctagonAlert />
                 Slow down
               </button>
             </div>
             <div className="caption" role="status">
-              {sent ? 'Sent · ' + sent : 'Tap to warn the driver'}
+              {s.seen
+                ? 'Warnings closed'
+                : sent
+                  ? 'Sent · ' + sent
+                  : locked
+                    ? 'Waiting for driver'
+                    : s.call
+                      ? 'First call · ' + s.call.text + ' · ' + s.call.speed + ' km/h'
+                      : 'Tap to warn the driver'}
             </div>
           </>
         )}

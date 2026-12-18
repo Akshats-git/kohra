@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Play, RotateCcw, House, ArrowRight } from 'lucide-react'
-import { clamp, stopping, toKmh, type Encounter } from '../game/drive'
+import type { Callout } from '../net/protocol'
+import { comparisonSpeed } from '../game/comparison'
+import { stopping, toKmh, type Encounter } from '../game/drive'
 import { checkedReview, inspect, lessons, type Review } from '../game/review'
 
 function Lane({ event, t, alt }: { event: Encounter; t: number; alt: boolean }) {
@@ -38,11 +40,13 @@ export function Replay({
   again,
   exit,
   guest = false,
+  call,
 }: {
   event: Encounter
   again: () => void
   exit: () => void
   guest?: boolean
+  call: Callout | null
 }) {
   const [coach, setCoach] = useState<Review>(() => ({
     lesson: inspect(event).lesson,
@@ -71,7 +75,7 @@ export function Replay({
   }, [event, guest])
   const original = stopping(event)
   const kmh = toKmh(event.speed)
-  const [speed, setSpeed] = useState(clamp(Math.round(kmh) + (original.hit ? -20 : 20), 5, 100))
+  const [speed, setSpeed] = useState(() => comparisonSpeed(event, call))
   const [time, setTime] = useState(0)
   const [scrub, setScrub] = useState(false)
   const [id, setId] = useState(0)
@@ -111,6 +115,14 @@ export function Replay({
             </>
           )}
         </p>
+        {call && (
+          <div className="radioLog">
+            <span>First call · {call.text}</span>
+            <b>
+              {call.speed} → {Math.round(kmh)} km/h at sight
+            </b>
+          </div>
+        )}
         <Lane event={event} alt={false} t={time} />
         <Lane event={other} alt={true} t={time} />
         <div className="adjust">

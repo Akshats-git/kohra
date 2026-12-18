@@ -99,6 +99,8 @@ export function attachRooms(server: import('node:net').Server) {
       } else if (
         ws === joined.guide &&
         msg.type === 'warning' &&
+        joined.last?.phase === 'drive' &&
+        !joined.last.seen &&
         warnings.includes(msg.text) &&
         now - lastCall > 480
       ) {
