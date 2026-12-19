@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Play, Pause, RotateCcw, House, ArrowRight, Radio } from 'lucide-react'
+import { Play, Pause, RotateCcw, House, ArrowRight, Radio, Columns2, Send } from 'lucide-react'
 import type { Callout } from '../net/protocol'
 import { comparisonSpeed } from '../game/comparison'
 import { stopping, toKmh, type Encounter } from '../game/drive'
 import { checkedReview, inspect, lessons, type Review } from '../game/review'
+import { RoomActivity } from './RoomActivity'
+import { SplitReplay, type Pair } from './SplitReplay'
+import type { Room } from '../net/useRoom'
 import './replay.css'
 
 type Run = ReturnType<typeof stopping>
@@ -77,7 +80,21 @@ function Lane({
   )
 }
 
-function Comparison({ event, call }: { event: Encounter; call: Callout | null }) {
+function Comparison({
+  event,
+  call,
+  room,
+  pair,
+}: {
+  event: Encounter
+  call: Callout | null
+  room: Room
+  pair?: Pair
+}) {
+  const [film, setFilm] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(false)
+  const shared = room.shared
   const [speed, setSpeed] = useState(() => comparisonSpeed(event, call))
   const [hypothesis, setHypothesis] = useState(false)
   const original = stopping(event)
@@ -120,6 +137,63 @@ function Comparison({ event, call }: { event: Encounter; call: Callout | null })
     setFinished(false)
     setPlaying(true)
   }
+  useEffect(() => {
+    if (!shared) return
+    setSpeed(shared.speed)
+    setHypothesis(shared.hypothesis)
+    setSent(true)
+    if (pair) setFilm(true)
+    replay()
+  }, [shared, pair])
+  useEffect(() => {
+    if (!sending) return
+    const timer = setTimeout(() => setSending(false), 1800)
+    return () => clearTimeout(timer)
+  }, [sending])
+  const transport = (
+    <div className="transport">
+      <button className="icon" onClick={replay} aria-label="Replay both">
+        <RotateCcw size={16} />
+      </button>
+      <button
+        className="icon"
+        onClick={() => {
+          if (finished) replay()
+          else setPlaying(!playing)
+        }}
+        aria-label={playing ? 'Pause replay' : 'Play replay'}
+      >
+        {playing ? <Pause size={16} /> : <Play size={16} />}
+      </button>
+      <input
+        type="range"
+        aria-label="Replay time"
+        min="0"
+        max={duration}
+        step="any"
+        value={t}
+        aria-valuetext={t.toFixed(2) + ' seconds'}
+        onChange={(e) => seek(Number(e.target.value))}
+      />
+      <output>{t.toFixed(2)} s</output>
+    </div>
+  )
+  if (film && pair)
+    return (
+      <SplitReplay
+        pair={pair}
+        event={event}
+        other={alternative}
+        time={t}
+        hypothesis={hypothesis}
+        close={() => {
+          setFilm(false)
+          seek(duration)
+        }}
+      >
+        {transport}
+      </SplitReplay>
+    )
   return (
     <div className="comparison">
       <div className="between replayKey">
@@ -141,32 +215,7 @@ function Comparison({ event, call }: { event: Encounter; call: Callout | null })
         }
         time={t}
       />
-      <div className="transport">
-        <button className="icon" onClick={replay} aria-label="Replay both">
-          <RotateCcw size={16} />
-        </button>
-        <button
-          className="icon"
-          onClick={() => {
-            if (finished) replay()
-            else setPlaying(!playing)
-          }}
-          aria-label={playing ? 'Pause replay' : 'Play replay'}
-        >
-          {playing ? <Pause size={16} /> : <Play size={16} />}
-        </button>
-        <input
-          type="range"
-          aria-label="Replay time"
-          min="0"
-          max={duration}
-          step="any"
-          value={t}
-          aria-valuetext={t.toFixed(2) + ' seconds'}
-          onChange={(e) => seek(Number(e.target.value))}
-        />
-        <output>{t.toFixed(2)} s</output>
-      </div>
+      {transport}
       <div className="adjust">
         <label htmlFor="speed">What if · {speed} km/h</label>
         <input
@@ -200,6 +249,30 @@ function Comparison({ event, call }: { event: Encounter; call: Callout | null })
             : 'Same brake delay · ' + event.reaction.toFixed(2) + ' s'}{' '}
         · 5 m/s² braking
       </div>
+      {pair ? (
+        <button
+          className="viewPair"
+          onClick={() => {
+            setFilm(true)
+            replay()
+          }}
+        >
+          <Columns2 size={17} />
+          Watch in 3D
+        </button>
+      ) : (
+        <button
+          className="viewPair"
+          disabled={sending}
+          onClick={() => {
+            setSent(false)
+            setSending(room.send({ speed, hypothesis }))
+          }}
+        >
+          <Send size={16} />
+          {sending ? (sent ? 'Playing on driver’s screen' : 'Sending…') : 'Play on driver’s screen'}
+        </button>
+      )}
     </div>
   )
 }
@@ -209,12 +282,16 @@ export function Replay({
   again,
   exit,
   guest = false,
+  pair,
+  room,
   call,
 }: {
   event: Encounter
   again: () => void
   exit: () => void
   guest?: boolean
+  room: Room
+  pair?: Pair
   call: Callout | null
 }) {
   const [coach, setCoach] = useState<Review>(() => ({
@@ -248,6 +325,9 @@ export function Replay({
       <section className="panel report" aria-label="Drive replay">
         <div className="between reportHeader">
           <label>Braking replay</label>
+          {room.activity && room.activity.decisions.length > 0 && (
+            <RoomActivity log={room.activity} />
+          )}
           <button className="icon" aria-label="Main menu" onClick={exit}>
             <House size={18} />
           </button>
@@ -282,7 +362,7 @@ export function Replay({
             </div>
           )}
         </div>
-        <Comparison event={event} call={call} />
+        <Comparison event={event} call={call} room={room} pair={pair} />
         <div className="tip">
           <label>
             {coach.source === 'local'

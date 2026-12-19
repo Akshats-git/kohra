@@ -295,7 +295,7 @@
     gap: 3px;
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 334px) {
   .replayKey b {
     display: none;
   }
@@ -305,5 +305,261 @@
   .lane .between {
     flex-direction: column;
     align-items: start;
+  }
+}
+
+.viewPair,
+.auditButton {
+  color: #94e5d5;
+  border: 1px solid #86e1cc55;
+  background: #7debd60c;
+  border-radius: 9px;
+  font-size: 14px;
+  height: 42px;
+}
+.viewPair {
+  width: 100%;
+  margin-top: 14px;
+}
+.auditButton {
+  margin-left: auto;
+  margin-right: 12px;
+  height: 34px;
+  padding-inline: 10px;
+  gap: 6px;
+  font: 500 11px var(--mono);
+}
+.viewPair:hover,
+.auditButton:hover {
+  background: #7debd626;
+}
+.audit {
+  color: inherit;
+}
+.audit::backdrop {
+  background: #030910b8;
+  backdrop-filter: blur(6px);
+}
+.audit p {
+  margin-bottom: 18px;
+}
+.audit h2 {
+  margin: 8px 0 12px;
+}
+.decision {
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.decision span {
+  display: flex;
+  align-items: center;
+  color: #90e7cf;
+  gap: 4px;
+}
+.decision .caption {
+  margin-top: 5px;
+}
+.audit > .caption {
+  margin-top: 14px;
+}
+.results:has(.film) {
+  padding: 0;
+  backdrop-filter: none;
+  background: transparent;
+}
+.report:has(.film) {
+  display: contents;
+}
+.report:has(.film) > :not(.film) {
+  display: none;
+}
+.film {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  grid-template-columns: 1fr 1fr;
+  background: linear-gradient(#030e19c9, transparent 33%, transparent 58%, #040d18ed);
+  text-align: center;
+}
+.filmTop {
+  position: absolute;
+  width: 100%;
+  top: max(15px, env(safe-area-inset-top));
+  font: 500 12px var(--mono);
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  text-transform: uppercase;
+  letter-spacing: 1.3px;
+  z-index: 1;
+}
+.filmTop .icon {
+  position: absolute;
+  left: 20px;
+}
+.filmTop span {
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  background: #081622ea;
+  border-radius: 30px;
+}
+.filmView {
+  --accent: var(--amber);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  grid-template-rows: 1fr auto;
+  padding: clamp(68px, 12vh, 130px) 0 clamp(84px, 14vh, 148px);
+}
+.filmView.other {
+  --accent: #90e7cf;
+  border-left: 2px solid #091725;
+}
+.filmView.collision {
+  background: radial-gradient(ellipse at center, transparent 32%, #bf30181c 67%, #ed48194d);
+}
+.filmTitle {
+  color: var(--accent);
+  font: 500 clamp(13px, 1.3vw, 19px) var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  text-shadow: 0 2px 12px black;
+}
+.filmData {
+  display: grid;
+  gap: 4px;
+  text-shadow: 0 2px 12px #050a10;
+}
+.filmData span {
+  font: 500 14px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--accent);
+}
+.collision .filmData span {
+  color: #ff9d7d;
+}
+.filmData b {
+  font: 700 clamp(32px, 4.5vw, 68px)/1 var(--head);
+}
+.filmData small {
+  font-size: 0.63em;
+  color: #c5d2da;
+}
+.film .transport {
+  position: absolute;
+  bottom: max(15px, env(safe-area-inset-bottom));
+  width: min(92%, 630px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border-radius: 32px;
+  background: #07141ef0;
+  border: 1px solid var(--line);
+}
+.film .transport input {
+  flex: 1;
+  min-width: 30px;
+  cursor: pointer;
+}
+@media (max-aspect-ratio: 1) {
+  .film {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    background: none;
+  }
+  .filmView {
+    background: linear-gradient(#020b16cd, transparent 38%, transparent 60%, #040d18ed);
+    padding: 9vh 0 2vh;
+  }
+  .filmView.other {
+    padding: 2vh 0 11vh;
+    border-left: 0;
+    border-top: 2px solid #091725;
+  }
+  .filmView.collision {
+    background: linear-gradient(#340f0bbf, transparent 40%, #270803d9);
+  }
+  .filmData {
+    gap: 2px;
+  }
+  .filmData span {
+    font-size: 11px;
+  }
+  .filmData b {
+    font-size: clamp(24px, 4vh, 42px);
+  }
+  .filmTop {
+    font-size: 10px;
+    padding-left: 40px;
+    letter-spacing: 0.4px;
+    top: max(12px, env(safe-area-inset-top));
+  }
+  .filmTop .icon {
+    left: 8px;
+  }
+  .film .transport {
+    bottom: max(7px, env(safe-area-inset-bottom));
+    padding: 6px 10px;
+  }
+}
+@media (max-width: 440px) {
+  .reportHeader label {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .auditButton {
+    margin-right: 6px;
+    font-size: 10px;
+    padding: 0 6px;
+  }
+  .viewPair {
+    font-size: 13px;
+    margin-top: 9px;
+    height: 38px;
+  }
+  .decision {
+    font-size: 12px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .filmView {
+    padding: 54px 0 66px;
+  }
+  .filmTitle {
+    font-size: 12px;
+  }
+  .filmTop {
+    top: 8px;
+    font-size: 10px;
+  }
+  .filmData b {
+    font-size: 28px;
+  }
+  .filmData span {
+    font-size: 11px;
+  }
+  .film .transport {
+    bottom: 7px;
+    padding-block: 5px;
+  }
+}
+@media (max-width: 440px) and (max-height: 750px) {
+  .report {
+    gap: 9px;
+  }
+  .waiting {
+    display: none;
+  }
+  .report .lane {
+    margin: 10px 0;
+  }
+  .report .track {
+    margin-top: 6px;
+  }
+  .report .tip p {
+    margin-top: 3px;
   }
 }

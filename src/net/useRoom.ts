@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react'
-import type { FromServer, Snapshot, Warning } from './protocol'
+import type { Activity, SharedReplay, FromServer, Snapshot, Warning } from './protocol'
 export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const socket = useRef<WebSocket | null>(null)
   const [code, setCode] = useState('')
@@ -10,11 +10,18 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const [error, setError] = useState('')
   const [warning, setWarning] = useState<Warning | null>(null)
   const [address, setAddress] = useState('')
+  const [activity, setActivity] = useState<Activity | null>(null)
+  const [shared, setShared] = useState<SharedReplay | null>(null)
   const timer = useRef(0)
+  function clearRound() {
+    setShared(null)
+    setActivity(null)
+  }
   function leave() {
     window.clearTimeout(timer.current)
     socket.current?.close()
     socket.current = null
+    clearRound()
     setCode('')
     setRole(null)
     setReady(false)
@@ -52,7 +59,14 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
           clearTimeout(timer.current)
           timer.current = window.setTimeout(() => setWarning(null), 2000)
           break
+        case 'compare':
+          setShared(msg.data)
+          break
+        case 'activity':
+          setActivity(msg.data)
+          break
         case 'state':
+          if (msg.data.phase === 'ready') clearRound()
           setRemote(msg.data)
           break
         case 'error':
@@ -69,12 +83,16 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
       }
     }
   }
-  function send(data: Snapshot | Warning) {
+  function send(data: Snapshot | Warning | SharedReplay) {
     const ws = socket.current
     if (ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 16384) return false
     ws.send(
       JSON.stringify(
-        typeof data === 'string' ? { type: 'warning', text: data } : { type: 'state', data },
+        typeof data === 'string'
+          ? { type: 'warning', text: data }
+          : 'phase' in data
+            ? { type: 'state', data }
+            : { type: 'compare', data },
       ),
     )
     return true
@@ -87,6 +105,21 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
     },
     [],
   )
-  return { code, role, remote, ready, pending, error, warning, address, open, leave, send }
+  return {
+    activity,
+    shared,
+    clearRound,
+    code,
+    role,
+    remote,
+    ready,
+    pending,
+    error,
+    warning,
+    address,
+    open,
+    leave,
+    send,
+  }
 }
 export type Room = ReturnType<typeof useRoom>

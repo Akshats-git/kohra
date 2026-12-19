@@ -17,6 +17,7 @@ import {
   Radio,
 } from 'lucide-react'
 import { Drive, neutral, nextRoad, stopping, toKmh, type Controls } from '../game/drive'
+import type { SplitFrame } from '../game/comparison'
 import { Motor } from '../game/audio'
 import { Replay } from './Replay'
 import { Lobby, Navigator } from './Room'
@@ -81,6 +82,7 @@ export function Game() {
   const drive = useRef(new Drive())
   const input = useRef(neutral())
   const active = useRef(new Map<string, keyof Controls>())
+  const pair = useRef<SplitFrame | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('menu')
   const state = useRef<Phase>('menu')
@@ -142,6 +144,7 @@ export function Game() {
   function start(fresh = false) {
     setModal(null)
     firstCall.current = null
+    room.clearRound()
     drive.current = new Drive(fresh ? nextRoad() : undefined)
     setHud(read(drive.current))
     readyAt.current = performance.now()
@@ -231,7 +234,8 @@ export function Game() {
       }
       const settling = d.done ? (now - finishTime) / 1000 : 0
       if (p === 'drive' && settling > 0.95) move('result')
-      if (p === 'drive' || p === 'ready' || (p !== 'result' && now - lastDraw > 65)) {
+      if (p === 'result' && pair.current) view.drawPair(d, pair.current)
+      else if (p === 'drive' || p === 'ready' || (p !== 'result' && now - lastDraw > 65)) {
         view.draw(d, p === 'menu', now / 1000, settling)
         lastDraw = now
       }
@@ -448,6 +452,8 @@ export function Game() {
       )}
       {phase === 'result' && drive.current.sight && (
         <Replay
+          room={room}
+          pair={pair}
           call={firstCall.current}
           event={drive.current.sight}
           again={() => start(true)}

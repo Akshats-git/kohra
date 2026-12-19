@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { SplitFrame } from '../game/comparison'
 import { Suspension } from './motion'
 import { centre, heading, type Drive } from '../game/drive'
 import { advisory, cargo, chevron, halo, noiseMap, sign, tree, verge } from './paint'
@@ -25,9 +26,11 @@ export function highway(canvas: HTMLCanvasElement) {
   const fog = new T.FogExp2(0x597482, 0.021)
   scene.fog = fog
   let aspect = 1
+  let previous: SplitFrame | null = null
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
+    previous = null
     aspect = w / Math.max(h, 1)
     camera.aspect = aspect
     renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio, Math.sqrt(2350000 / (w * h))))
@@ -334,17 +337,17 @@ export function highway(canvas: HTMLCanvasElement) {
   }
   let rig: Suspension, car: Drive
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  function draw(d: Drive, home: boolean, time: number, settling = 0) {
+  function draw(d: Drive, home: boolean, time: number, settling = 0, gap?: number) {
     if (car !== d) {
       rig = new Suspension(d)
       car = d
     }
-    const motion = rig.view(settling)
-    const steady = home || reducedMotion.matches
+    const steady = home || reducedMotion.matches || gap !== undefined
+    const motion = steady ? null : rig.view(settling)
     const road = d.road
     if (direction !== road.direction) rebuild(road)
-    const wide = aspect > 1.06
-    const m = home ? 0 : d.metres
+    const wide = camera.aspect > 1.06
+    const m = home ? 0 : gap === undefined ? d.metres : road.truck - gap
     const range = home ? 69 : d.visibility
     const x = centre(road, m) + (home ? -1.2 : d.lateral)
     const truckZ = home ? (wide ? 12 : 16) : road.truck
@@ -368,11 +371,11 @@ export function highway(canvas: HTMLCanvasElement) {
     uniforms.truck.value = truckZ
     uniforms.range.value = range
     fog.density = 1.22 / range
-    const height = home ? 1.19 : steady ? 1.42 : motion.height
+    const height = home ? 1.19 : (motion?.height ?? 1.42)
     camera.position.set(x, height, -m + (home ? 0 : 0.92))
-    const look = home ? (wide ? -0.22 : 0.07) : heading(road, m) + (steady ? 0 : motion.steer)
+    const look = home ? (wide ? -0.22 : 0.07) : heading(road, m) + (motion?.steer ?? 0)
     uniforms.yaw.value = home ? 0 : look
-    camera.fov = home ? (wide ? 53 : 62) : wide ? 61 : 77
+    camera.fov = gap !== undefined ? 60 : home ? (wide ? 53 : 62) : wide ? 61 : 77
     camera.updateProjectionMatrix()
     camera.rotation.order = 'YXZ'
     camera.rotation.set(
@@ -382,12 +385,35 @@ export function highway(canvas: HTMLCanvasElement) {
           : canvas.clientHeight < 665
             ? -0.22
             : -0.17
-        : -0.068 + (steady ? 0 : motion.pitch),
+        : -0.068 + (motion?.pitch ?? 0),
       -Math.atan(look),
-      steady ? 0 : motion.roll,
+      motion?.roll ?? 0,
     )
     shell.position.copy(camera.position)
     renderer.render(scene, camera)
+  }
+  // Reuse the highway and GL context. The two views share the truck, lateral
+  // position, lighting and clock. Only the distance travelled can differ.
+  function drawPair(d: Drive, frame: SplitFrame) {
+    if (previous === frame) return
+    previous = frame
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    const stacked = w <= h
+    const width = stacked ? w : w / 2,
+      height = stacked ? h / 2 : h
+    camera.aspect = width / height
+    renderer.setScissorTest(true)
+    frame.views.forEach((v, i) => {
+      const x = stacked ? 0 : i * width,
+        y = stacked ? (1 - i) * height : 0
+      renderer.setViewport(x, y, width, height)
+      renderer.setScissor(x, y, width, height)
+      draw(d, false, d.elapsed - d.sinceSight + frame.time, 0, v.gap)
+    })
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, w, h)
+    camera.aspect = aspect
   }
   function dispose() {
     observer.disconnect()
@@ -402,5 +428,5 @@ export function highway(canvas: HTMLCanvasElement) {
     uniforms.surface.value.dispose()
     renderer.dispose()
   }
-  return { draw, dispose }
+  return { draw, drawPair, dispose }
 }

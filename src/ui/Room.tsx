@@ -211,7 +211,8 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
   function alertDriver(w: Warning) {
     if (room.send(w)) setSent(w)
   }
-  if (s?.result) return <Replay guest event={s.result} call={s.call} exit={exit} again={() => {}} />
+  if (s?.result)
+    return <Replay guest room={room} event={s.result} call={s.call} exit={exit} again={() => {}} />
   const right = (s?.dir ?? 1) > 0
   const locked = !!sent || s?.phase !== 'drive' || s.seen
   return (

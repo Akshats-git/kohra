@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { comparisonSpeed, previewStop } from '../src/game/comparison'
+import { comparisonSpeed, previewStop, replayView } from '../src/game/comparison'
 import { Drive, neutral, stopping } from '../src/game/drive'
 import { snapshot, validState, type Callout } from '../src/net/protocol'
 
@@ -42,4 +42,21 @@ test('room keeps the call out of the review payload and the truck off the map', 
   assert.deepEqual(Object.keys(result.result!).sort(), ['reaction', 'speed', 'visibility'])
   assert.equal(result.speed, 0)
   assert.equal(snapshot(new Drive(), 'ready').call, null)
+})
+
+test('split cameras freeze independently at the same outcomes as the overhead replay', () => {
+  const faster = { ...event, speed: 70 / 3.6 }
+  for (const sample of [event, faster]) {
+    assert.equal(replayView(sample, 0).gap, 40)
+    assert.equal(replayView(sample, 0.75).status, 'Coasting')
+    assert.equal(replayView(sample, 1).status, 'Braking')
+  }
+  assert.equal(replayView(event, 3).status, 'Braking')
+  assert.equal(replayView(faster, 3).status, 'Impact')
+  assert.deepEqual(replayView(faster, 3), replayView(faster, 8))
+  assert.equal(replayView(faster, 8).gap, 0)
+  assert.equal(replayView(faster, 8).speed, 47)
+  assert.equal(replayView(event, 8).gap.toFixed(1), '6.8')
+  assert.equal(replayView(event, 8).speed, 0)
+  assert.equal(replayView({ ...event, reaction: null }, 8).hit, true)
 })
