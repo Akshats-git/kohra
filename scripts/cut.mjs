@@ -6,6 +6,9 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { score } from './score.mjs'
 
 const video = 'work/kohra-rehearsal.mp4'
+const trip = process.argv.includes('--trip')
+const output = trip ? 'work/kohra-road-trip.mp4' : 'work/kohra-demo.mp4'
+const cover = trip ? 'work/kohra-road-trip-cover.jpg' : 'work/kohra-cover.jpg'
 const dir = '.build/film'
 mkdirSync(dir, { recursive: true })
 const { fps, lobby, firstSight, crash, retry, finished, sawTruck, cloud, line, predictions } =
@@ -77,8 +80,9 @@ function card(length, tag, title, text, visual, extra = '') {
     focus: true,
   })
 }
-function play(start, end, tag, caption) {
+function play(start, end, tag, caption, recording = video) {
   chapters.push({
+    recording,
     start,
     length: end - start,
     html: `
@@ -245,6 +249,40 @@ card(
   'Either friend can save this comparison on their device. It keeps the two recorded drives and the key call. The room code stays out.',
   `<img src="${src('work/kohra-two-drives.png', 'image/png')}">`,
 )
+let diversion
+if (trip) {
+  const footage = 'work/kohra-trip.mp4'
+  if (!existsSync(footage)) throw new Error('Run npm run demo:trip before cutting the road trip.')
+  diversion = chapters.reduce((n, ch) => n + Math.round(ch.length * fps), 0) / fps
+  play(
+    0,
+    5.5,
+    'Road trip / A closed lane',
+    'Only the phone knows which sign to <b>avoid.</b> Watch the driver take the other lane.',
+    footage,
+  )
+  play(
+    5.5,
+    10,
+    'Road trip / Further down the road',
+    'A truck, a bus or roadworks. <b>Two points for a safe stop.</b>',
+    footage,
+  )
+  play(
+    10,
+    14,
+    'Road trip / Two of three legs',
+    '<b>Pass the phone and swap seats.</b> Can they reach Delhi with all 12 points?',
+    footage,
+  )
+  card(
+    6,
+    'Road trip / Another run on DL44',
+    'Think you<br>can <span class="accent">match it?</span>',
+    'Either friend can save a postcard. Enter <b>DL44</b> in your own room to face the same six signs and three stops.',
+    `<img src="${src('docs/postcard.png', 'image/png')}">`,
+  )
+}
 card(
   6,
   'Kohra / Winter Hacks',
@@ -289,7 +327,7 @@ const ffmpeg = (args) =>
 // Align each input to zero, then sample the actual first frame of each cut.
 const starts = []
 let total = 0
-for (const [i, { start, length, focus }] of chapters.entries()) {
+for (const [i, { start, length, focus, recording }] of chapters.entries()) {
   const count = Math.round(length * fps)
   const input = ['-loop', '1', '-framerate', String(fps), '-i', `${dir}/card${i}.png`]
   if (start !== undefined) {
@@ -298,7 +336,7 @@ for (const [i, { start, length, focus }] of chapters.entries()) {
       '-ss',
       String(start),
       '-i',
-      video,
+      recording ?? video,
       '-filter_complex',
       focus
         ? '[1:v]setpts=PTS-STARTPTS,crop=912:720:0:0[v];[0:v][v]overlay=594:90'
@@ -328,6 +366,7 @@ writeFileSync(
   score(total / fps, rate, {
     retry: lead + second,
     vote,
+    diversion,
     warning: lead + second + 10,
     crash: lead + crash / fps - 0.95,
     sight: lead + sight,
@@ -362,7 +401,7 @@ ffmpeg([
   '160k',
   '-movflags',
   '+faststart',
-  'work/kohra-demo.mp4',
+  output,
 ])
 // Check the footage rectangle for detail rather than relying on the title
 // or border, which are still visible when a source clip is missing.
@@ -375,7 +414,7 @@ const sample = execFileSync(
     'error',
     '-xerror',
     '-i',
-    'work/kohra-demo.mp4',
+    output,
     '-an',
     '-vf',
     `select='${starts.map((s) => 'eq(n,' + s.frame + ')').join('+')}',scale=${width}:${height}`,
@@ -399,19 +438,5 @@ for (const [i, { frame, focus }] of starts.entries()) {
     }
   if (brightest < 95) throw new Error('Empty footage at frame ' + frame)
 }
-ffmpeg([
-  '-ss',
-  '3.95',
-  '-i',
-  'work/kohra-demo.mp4',
-  '-frames:v',
-  '1',
-  '-q:v',
-  '2',
-  'work/kohra-cover.jpg',
-])
-console.log(
-  'Checked',
-  starts.length,
-  'video cuts. Saved work/kohra-demo.mp4 and work/kohra-cover.jpg',
-)
+ffmpeg(['-ss', '3.95', '-i', output, '-frames:v', '1', '-q:v', '2', cover])
+console.log('Checked', starts.length, 'video cuts. Saved', output, 'and', cover)

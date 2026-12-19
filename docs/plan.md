@@ -16,6 +16,12 @@ The question after the round is “Did I brake too late, or was I already going 
 
 6. Offer one optional prediction after each result, solo or paired. Pick a speed close to the stopping boundary that differs from the recorded approaches and the initial speed experiment. The first guess stays hidden from the other seat until both commit. Animate the result using the same stopping equation. Leave retry available without waiting for the other player.
 
+## Road trip
+
+Give friends a reason to keep talking between fog banks. The navigator sees the symbol to take or avoid. The driver sees the two lanes. Each gate accepts a new choice until 30 metres before the gantry, leaving room for the assisted lane change. Each leg ends with the same braking model as Classic. Across a trip the pair meet a truck, a school bus and roadworks once each.
+
+Keep the score local to the room. Award one point per correct gate and two per safe stop. Each intermission prompts a physical seat swap, so each device keeps its connection and permissions. Completing all three legs reveals a route code for another pair to try. Rematches shuffle the itinerary and retain the room best.
+
 ## Engineering decisions
 
 - Use Vite, React and TypeScript for the menus, controls and room state. Keep rendering and physics outside React's render cycle. Build an original Indian highway in Three.js with procedural road paint, guardrails, reflectors, signage, lamp haze and truck lights. No remote models on the critical path. The opposite carriageway has two procedural vehicles. Headlights, reflections and the passing sound use the simulation clock. Keep them out of the final braking segment.
@@ -34,7 +40,8 @@ The question after the round is “Did I brake too late, or was I already going 
 | 3. Co-op | Host and join in separate browsers. Verify one-way controls, navigator callouts, both outcomes, invalid room, third player, disconnect and rejoin. |
 | 4. AWS | Verify Cedar permits and denials, including replacing the navigator, then check the room's policy log. Test replay validation and coaching fallback locally. If deploying the optional reviewer, verify one real request, logs and failure handling. |
 | 5. Device checks | Test on a phone and laptop, disable sound, rotate, interrupt a round and try a weak connection. Check frame pacing, actual first visible frame and pointer release. |
-| 6. Film and submit | Capture two clients, a warning, a stop, the alternate impact and Cedar decisions from the room. Keep artifacts private until release is authorized. Verify signed-out links before submission. |
+| 6. Road trip | Play three legs with two browsers. Match both tickets, swap seats, download the same postcard, rematch and replace a disconnected phone. |
+| 7. Film and submit | Capture two clients, a warning, a stop, the alternate impact and Cedar decisions from the room. Keep artifacts private until release is authorized. Verify signed-out links before submission. |
 
 ## Rehearsal
 

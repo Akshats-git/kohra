@@ -12,6 +12,8 @@ In the scripted demo, the first drive ends in a 47 km/h impact. On the same road
 
 The phone starts a split-screen replay synchronized at first sight. Then **Stop or hit?** gives both friends the same close call at a surprise speed. Each locks in a prediction before seeing the other's choice. The game animates the result and shows where the available road went. Each friend can save their two recorded attempts locally. The game uses a simplified braking model and gives no real-world speed advice.
 
+For a longer game, choose **Road trip**. The driver sees two signs. Only the phone knows which one to take or avoid. Trade seats after each leg and try to reach Delhi with six correct calls and three safe stops. A postcard lets another pair play the same route.
+
 ## Where AWS fits
 
 AWS open-source **Cedar** decides who can act in a room. In the film the local WebSocket relay accepts the navigator's early warning and shared replay. When the same phone tries to publish the driver's result, Cedar refuses. Both players see the decision. Cedar also limits predictions to seated players after a drive.

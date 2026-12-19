@@ -35,7 +35,7 @@ The policy store holds five static Cedar policies. They are the same text as [se
 | --- | --- | --- |
 | `radio-check` | current navigator | in the lobby, before the countdown |
 | `driver-telemetry` | driver | always (state and the final result) |
-| `early-warning` | current navigator | during the drive, before the truck is visible |
+| `early-warning` | current navigator | during the drive, before the obstacle is visible |
 | `post-drive-comparison` | current navigator | on the results screen |
 | `blind-prediction` | driver or current navigator | on the results screen |
 
@@ -47,7 +47,13 @@ For each action the relay calls `IsAuthorized` with facts it derived itself:
 
 The relay derives the seat from the socket and checks the latest accepted driver state. An error or timeout counts as a denial. The driver still owns the simulation and its telemetry. Cedar controls permissions and does not detect cheating by the driver.
 
-The room log (**Cedar** on the results screen) shows each decision with its policy, the time the engine took, and **Deny** rows. Use **Try to publish the driver's result** on the phone to watch the policy store refuse a forged result. The driver's matching button tries to start the navigator's comparison.
+The room log (**Cedar** on the Classic results screen) shows each decision with its policy, the time the engine took, and **Deny** rows. Use **Try to publish the driver's result** on the phone to watch the policy store refuse a forged result. The driver's matching button tries to start the navigator's comparison.
+
+### Road trip radio
+
+The driver sends the current clue, the gate results and a short score history in the room snapshot. The phone receives no lane mapping or upcoming obstacle. The relay checks that a route call matches the current clue and applies the same `early-warning` policy as the slowdown button. The driver discards a call that arrives after its gate has locked. The latest snapshot restores the current leg on a replacement phone.
+
+The final ticket includes a four-character route code. It deterministically recreates the course in a different room. Joining a live room still requires the separate six-digit room code. The browser draws the postcard locally.
 
 ### One prediction per seat
 

@@ -42,6 +42,19 @@ npm run demo:cut
 - **Record** builds the app and opens two Chromium clients through the local relay on port 4492. Playwright tests the radio, drives twice with keyboard inputs, calls the bend and the slowdown, saves the phone's PNG, starts the comparison by touch, tests the refusal in Cedar activity and plays a prediction on both screens. It checks both brake delays, both outcomes and the three policy names shown before the prediction. Browser clocks advance at 24 frames per simulated second. Allow several minutes. This produces the silent 1280 × 720 `work/kohra-rehearsal.mp4`, `work/timing.json`, `work/menu.jpg`, `work/cedar.png`, `work/architecture.png` and `work/kohra-two-drives.png`.
 - **Cut** uses those files to render captions and an original instrumental score. The output is `work/kohra-demo.mp4`, a 1600 × 900 H.264/AAC film. Rerun this step alone to change captions or sound. The radio check starts at 0:11, the first approach at 0:16, the retry at 0:25, the windshield comparison at 0:58, the Cedar walkthrough at 1:05, the prediction at 1:17 and the exported image at 1:27. The cut checks each footage transition and saves a thumbnail at `work/kohra-cover.jpg`.
 
+### Include Road trip in the film
+
+After the Classic recording, run these commands to produce a separate extended cut.
+
+```sh
+npm run demo:trip
+npm run demo:cut -- --trip
+```
+
+Two local browsers play the first leg and record highlights of the second on port 4495. Watch the phone call a closed lane, the driver choose the other sign and both devices reach 8/12. The 14-second clip lives at `work/kohra-trip.mp4`. The extended cut adds the trip and a sample postcard from a separate run on route DL44. It saves `work/kohra-road-trip.mp4` and `work/kohra-road-trip-cover.jpg`.
+
+To reproduce the [postcard](postcard.png), choose **Road trip** in a linked room and enter **DL44**. Complete three legs and use **Save postcard**. The browser test can save the example to `work/kohra-DL44.png` with `KOHRA_STILLS=1 npm run test:browser -- tests/browser/trip.spec.ts` after a build.
+
 ### Record the deployed stack
 
 ```sh

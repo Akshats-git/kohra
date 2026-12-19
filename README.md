@@ -4,6 +4,16 @@
 
 ![Kohra's night highway and game menu](docs/night-drive.jpg)
 
+## Road trip for two
+
+Choose **Host a drive**. Once a friend joins on their phone, choose **Road trip · 3 legs**. The laptop sees two highway signs. The phone sees one instruction. If it says *Avoid Fish*, the driver must take the other lane. Say it aloud or tap the radio. Drivers can tap a sign or press A / D. Confirm a choice at each gate, even if you want to stay in the same lane.
+
+![The navigator calls Avoid Fish and the driver selects Peak](docs/road-trip.jpg)
+
+Each leg has two gates and a surprise stop. Hold the brake to slow down, release to cruise and tap once when the obstacle appears. Each correct sign earns one point. Each safe stop earns two. The road gets foggier from Murthal to Kundli to Delhi. Try for **12/12**.
+
+Pass the phone and switch chairs between legs. The laptop stays connected as the driver. After Delhi, either friend can save a [postcard](docs/postcard.png). Another pair can host their own room and enter the postcard's four-character route code to face the same challenge. Leave the field empty for a surprise trip.
+
 ## Why fog
 
 India recorded **34,262 crashes and 14,583 deaths in foggy or misty conditions** in 2022. The figures describe the weather at the time of the crashes. See [MoRTH, *Road Accidents in India 2022*, table 3.8](https://morth.nic.in/sites/default/files/RA_2022_30_Oct.pdf?ref=dataforindia.com#page=70).
@@ -85,14 +95,14 @@ The script bundles both Lambdas, deploys the stack, builds the game with the Web
 ```sh
 npm test                    # physics, replay, Cedar, relay, reviewer and template checks
 npm run build
-npm run test:browser        # 4 Playwright journeys against the local relay
+npm run test:browser        # 5 Playwright journeys against the local relay
 ```
 
-Eight additional checks run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) is a separate smoke test for a deployed stack.
+Nine additional checks run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) is a separate smoke test for a deployed stack.
 
 ## Demo film
 
-`npm run demo:record` drives two real Chromium clients frame by frame, and `npm run demo:cut` adds captions and an original score. Set `KOHRA_URL` to record the deployed stack. Then run `node scripts/aws-proof.mjs` and the cut adds the AWS chapters and real CLI answers. See [docs/demo.md](docs/demo.md).
+`npm run demo:record` drives two real Chromium clients frame by frame, and `npm run demo:cut` adds captions and an original score. Set `KOHRA_URL` to record the deployed stack. Then run `node scripts/aws-proof.mjs` and the cut adds the AWS chapters and real CLI answers. For the extended cut, run `npm run demo:trip` and `npm run demo:cut -- --trip` after recording Classic. See [docs/demo.md](docs/demo.md).
 
 ## Honest limits
 

@@ -67,6 +67,20 @@ export function score(seconds, rate, beats) {
       samples[start + i] += 0.24 * envelope * (high - low)
     }
   }
+  if (beats.diversion !== undefined) {
+    for (const [offset, note] of [
+      [0.75, 770],
+      [1.85, 520],
+      [4.15, 910],
+      [5.5, 185],
+      [9.2, 570],
+      [10, 440],
+      [10.16, 554.37],
+      [10.32, 659.25],
+    ]) {
+      voice(beats.diversion + offset, 0.57, note, 0.13, 0.01, 4)
+    }
+  }
   if (beats.vote !== undefined) {
     voice(beats.vote + 3, 0.25, 440, 0.11, 0.01, 3)
     voice(beats.vote + 5, 0.25, 554.37, 0.11, 0.01, 3)
