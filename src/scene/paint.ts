@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-function paint(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+export function paint(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h

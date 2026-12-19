@@ -2,6 +2,7 @@ varying vec3 world;
 uniform float bend;
 uniform float range;
 uniform float truck;
+uniform float lane;
 uniform float lamps;
 uniform float beacon;
 uniform float yaw;
@@ -85,9 +86,9 @@ void main(){
   }
 
   float d=truck-p.y;
-  float shadow=(1.-smoothstep(-.25,1.6,d))*(1.-smoothstep(1.1,1.68,abs(x)));
+  float shadow=(1.-smoothstep(-.25,1.6,d))*(1.-smoothstep(1.1,1.68,abs(x-lane)));
   base*=1.-.82*beacon*shadow*smoothstep(-10.,-7.,d);
-  float tailX=(roadX(truck)-cameraPosition.x)*z/max(.1,truck+cameraPosition.z);
+  float tailX=(roadX(truck)+lane-cameraPosition.x)*z/max(.1,truck+cameraPosition.z);
   float rears=abs(facing-tailX)-.97*clamp(z/max(.1,truck+cameraPosition.z),.35,1.);
   float reflection=exp(-3.8*abs(rears+jitter))*step(0.,d)*exp(-.115*abs(d));
   base+=vec3(1.,.058,.019)*reflection*shimmer*beacon*(1.27+.52*lamps);

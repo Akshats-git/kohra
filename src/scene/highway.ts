@@ -1,3 +1,5 @@
+import { gates, type SymbolName } from '../game/trip'
+import { barrier, busBack, laneBoard } from './tripPaint'
 import * as T from 'three'
 import type { SplitFrame } from '../game/comparison'
 import { passingVehicle } from './traffic'
@@ -56,6 +58,7 @@ export function highway(canvas: HTMLCanvasElement) {
     yaw: { value: 0 },
     skyLine: { value: new T.Vector3(0.349, 0.455, 0.51) },
     truck: { value: 0 },
+    lane: { value: 0 },
     range: { value: 0 },
     bankOne: { value: new T.Vector4(banks.entry, banks.first, banks.update, banks.gap) },
     bankTwo: { value: new T.Vector2(banks.return, banks.dense) },
@@ -161,6 +164,76 @@ export function highway(canvas: HTMLCanvasElement) {
     blinkers.push(glow(truck, s * 1.22, 0.9, 0.24, 1.45, '#ff8a14', 1.4))
     glow(truck, s * 1.2, 3.75, 0.18, 0.7, '#ff3c0b', 1.5)
     for (let j = 0; j < 6; j++) box(truck, 1.334 * s, 1, -j - 1, 0.02, 0.1, 0.42, '#e7a54e')
+  }
+  // Each lane has a matching board ahead. The driver can read both symbols
+  // from the dash even when the gantry itself is still hidden by the fog.
+  const boards = new Map<SymbolName, T.Texture>()
+  const gantries = gates.map((distance) => {
+    const frame = new T.Group()
+    scene.add(frame)
+    for (const x of [-2.49, 6.19]) {
+      box(frame, x, 2.9, 0, 0.2, 5.8, 0.28, '#384651')
+      box(frame, x, 0.33, 0, 0.44, 0.66, 0.48, '#77746d')
+      for (const y of [1.1, 1.5]) box(frame, x, y, 0.15, 0.22, 0.18, 0.02, '#efad48')
+    }
+    for (const y of [4.8, 5.8]) box(frame, 1.85, y, 0, 8.9, 0.17, 0.18, '#26373b')
+    const signs = [0, 3.7].map((x) => panel(frame, glowMap, x, 5.39, 0.17, 3.61, 2))
+    return { distance, frame, signs }
+  })
+  function setGates(d: Drive) {
+    const trip = d.trip
+    gantries.forEach(({ frame, distance, signs }, i) => {
+      frame.visible = !!trip
+      if (!trip) return
+      frame.position.set(centre(d.road, distance), 0, -distance)
+      frame.rotation.y = -Math.atan(heading(d.road, distance))
+      signs.forEach((sign, j) => {
+        const name = trip.gates[i].signs[j]
+        if (!boards.has(name)) boards.set(name, laneBoard(name))
+        sign.material.map = boards.get(name)!
+      })
+    })
+  }
+
+  const bus = new T.Group(),
+    works = new T.Group()
+  scene.add(bus, works)
+  function buildHazards() {
+    box(bus, 0, 1.86, -4.6, 2.61, 2.92, 9.15, '#ad691e')
+    panel(bus, busBack(), 0, 1.86, 0.01, 2.63, 2.96)
+    box(bus, 0, 3.38, -4.5, 2.48, 0.12, 8.9, '#9c9991')
+    box(bus, 0, 0.42, 0, 2.65, 0.23, 0.16, '#191e25')
+    box(works, 0, 1.24, -0.11, 3.48, 1.3, 0.21, '#492924')
+    panel(works, barrier(), 0, 1.24, 0.01, 3.48, 1.3)
+    for (const s of [-1, 1]) {
+      for (const z of [-1.9, -7]) box(bus, s * 0.96, 0.46, z, 0.5, 0.92, 0.91, '#0b1017')
+      for (let j = 0; j < 7; j++)
+        box(bus, 1.31 * s, 2.4, -0.69 - j * 1.27, 0.04, 1.09, 1.16, '#14222b')
+      glow(bus, s * 1, 0.96, 0.18, 3.6, '#ff3007', 1.1)
+      blinkers.push(glow(bus, s * 1, 1.22, 0.18, 1.9, '#ff8b07', 1.4))
+      box(works, s * 1.28, 0.97, -0.24, 0.14, 1.94, 0.15, '#736153')
+      box(works, s * 1.28, 0.08, -0.19, 0.58, 0.16, 0.87, '#1d2329')
+      box(works, s * 1.28, 2.06, -0.21, 0.21, 0.3, 0.19, '#ff9f18')
+      blinkers.push(glow(works, s * 1.28, 2.07, 0.02, 3.6, '#ff790a', 1.6))
+      box(works, s * 0.98, 0.7, 0.04, 0.35, 0.1, 0.06, '#ff3010')
+      glow(works, s * 0.98, 0.7, 0.17, 1.9, '#ff3a1a', 1)
+      for (const z of [-1.2, -3.7, -6.2]) {
+        const x = s * 1.67
+        box(works, x, 0.04, z, 0.54, 0.08, 0.54, '#191a1d')
+        const cone = new T.Mesh(
+          new T.ConeGeometry(0.24, 0.84, 10),
+          new T.MeshBasicMaterial({ color: '#ef5512' }),
+        )
+        cone.position.set(x, 0.48, z)
+        works.add(cone)
+        const band = new T.Mesh(
+          new T.CylinderGeometry(0.099, 0.14, 0.14, 10),
+          new T.MeshBasicMaterial({ color: '#f6e8c8' }),
+        )
+        band.position.set(x, 0.49, z)
+        works.add(band)
+      }
+    }
   }
   const signGroup = new T.Group()
   scene.add(signGroup)
@@ -362,6 +435,13 @@ export function highway(canvas: HTMLCanvasElement) {
     if (car !== d) {
       rig = new Suspension(d)
       car = d
+      setGates(d)
+      if (d.trip && !bus.children.length) buildHazards()
+      const sky = uniforms.skyLine.value
+      if (d.trip?.leg === 0) sky.set(0.47, 0.461, 0.443)
+      else if (d.trip?.leg === 2) sky.set(0.283, 0.372, 0.475)
+      else sky.set(0.349, 0.455, 0.51)
+      fog.color.setRGB(sky.x, sky.y, sky.z, T.SRGBColorSpace)
     }
     const steady = home || reducedMotion.matches || gap !== undefined
     const motion = steady ? null : rig.view(settling)
@@ -374,9 +454,17 @@ export function highway(canvas: HTMLCanvasElement) {
     const truckZ = home ? (wide ? 12 : 16) : road.truck
     const wave = Math.sin(time * 5.8) > 0.05 ? 1 : 0.16
     const canSee = home || !!d.sight
-    truck.visible = canSee
+    const hazard = d.trip?.hazard ?? 'Truck'
+    const lane = d.trip && canSee ? lateral : 0
+    uniforms.lane.value = lane
+    truck.visible = canSee && hazard === 'Truck'
+    bus.visible = canSee && hazard === 'Bus'
+    works.visible = canSee && hazard === 'Roadworks'
     blinkers.forEach((s) => (s.material.opacity = wave * 1.5))
-    truck.position.set(centre(road, truckZ), 0, -truckZ)
+    if (canSee) {
+      const obstacle = bus.visible ? bus : works.visible ? works : truck
+      obstacle.position.set(centre(road, truckZ) + lane, 0, -truckZ)
+    }
     const signZ = home ? (wide ? 19 : 25) : 72
     signGroup.position.set(centre(road, signZ) + 5.65, 0, -signZ)
     signGroup.rotation.y = -0.16
@@ -448,6 +536,7 @@ export function highway(canvas: HTMLCanvasElement) {
         o.material.dispose()
       }
     })
+    boards.forEach((map) => map.dispose())
     uniforms.surface.value.dispose()
     renderer.dispose()
   }
