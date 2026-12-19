@@ -1,10 +1,22 @@
-import { toKmh, type Drive, type Encounter } from '../game/drive.ts'
+import { forecastAt, toKmh, type Drive, type Encounter } from '../game/drive.ts'
 
 export type Phase = 'menu' | 'ready' | 'drive' | 'pause' | 'result'
 export const warnings = ['Fog ahead', 'Slow down', 'Bend left', 'Bend right'] as const
 export type Warning = (typeof warnings)[number]
 /** Stamped by the driver at receipt. Speed is in displayed km/h, like the live HUD. */
-export type Callout = { text: Warning; speed: number }
+export type Callout = { text: Warning; speed: number; lead?: number }
+export type ReceivedCall = Callout & { at: number }
+/** Anchor the comparison to the first slowdown request, falling back to the first call. */
+export function receivedCall(d: Drive, current: ReceivedCall | null, text: Warning): ReceivedCall {
+  if (current && (text !== 'Slow down' || current.text === 'Slow down')) return current
+  return { text, speed: Math.round(toKmh(d.speed)), at: d.elapsed }
+}
+export function callSummary(d: Drive, call: ReceivedCall | null): Callout | null {
+  if (!call) return null
+  const { text, speed, at } = call
+  if (!d.sight) return { text, speed }
+  return { text, speed, lead: Math.max(0, d.elapsed - d.sinceSight - at) }
+}
 export type Snapshot = {
   phase: Phase
   metres: number
@@ -21,10 +33,10 @@ export type Snapshot = {
 export function snapshot(d: Drive, phase: Phase, call: Callout | null = null): Snapshot {
   return {
     phase,
-    metres: Math.round(d.metres),
+    metres: Math.floor(d.metres),
     speed: d.done ? 0 : Math.round(toKmh(d.speed)),
     visibility: Math.round(d.visibility),
-    limit: d.road.visibility,
+    limit: forecastAt(d.road, d.metres),
     dir: d.road.direction,
     call,
     seen: !!d.sight,
@@ -55,7 +67,11 @@ export function validState(s: Snapshot) {
     (s.dir === 1 || s.dir === -1) &&
     typeof s.seen === 'boolean' &&
     (s.call === null ||
-      (s.call && warnings.includes(s.call.text) && within(s.call.speed, 0, 90))) &&
+      (s.call &&
+        warnings.includes(s.call.text) &&
+        within(s.call.speed, 0, 90) &&
+        (s.call.lead === undefined ||
+          (s.seen && within(s.call.lead, 0, Number.MAX_SAFE_INTEGER))))) &&
     typeof s.retry === 'boolean' &&
     (s.phase === 'result'
       ? s.seen &&

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { SplitFrame } from '../game/comparison'
 import { Suspension } from './motion'
-import { centre, heading, type Drive } from '../game/drive'
+import { centre, fog as banks, heading, type Drive } from '../game/drive'
 import { advisory, cargo, chevron, halo, noiseMap, sign, tree, verge } from './paint'
 import asphalt from './asphalt.frag?raw'
 import haze from './haze.frag?raw'
@@ -52,6 +52,8 @@ export function highway(canvas: HTMLCanvasElement) {
     skyLine: { value: new T.Vector3(0.349, 0.455, 0.51) },
     truck: { value: 0 },
     range: { value: 0 },
+    bankOne: { value: new T.Vector4(banks.entry, banks.first, banks.update, banks.gap) },
+    bankTwo: { value: new T.Vector2(banks.return, banks.dense) },
     bend: { value: 1 },
     time: { value: 0 },
     lamps: { value: 0 },

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck, ShieldX, X, Check, Ban, FlaskConical } from 'lucide-react'
 import type { Activity, RoomDecision } from '../net/protocol'
 
@@ -30,7 +30,15 @@ export function RoomActivity({
   probe: () => boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [tried, setTried] = useState(false)
+  const [pending, setPending] = useState(false)
+  const denied = log.decisions.some(
+    (d) => !d.allowed && d.seat === role && d.action === (role === 'guide' ? 'state' : 'compare'),
+  )
+  useEffect(() => {
+    if (!pending || denied) return
+    const timeout = window.setTimeout(() => setPending(false), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [pending, denied])
   const denials = log.decisions.filter((d) => !d.allowed).length
   return (
     <>
@@ -76,16 +84,18 @@ export function RoomActivity({
         {role && (
           <button
             className="probe"
-            disabled={tried}
-            onClick={() => setTried(probe())}
+            disabled={pending || denied}
+            onClick={() => setPending(probe())}
             aria-describedby="probe-note"
           >
-            {tried ? <ShieldX size={17} /> : <FlaskConical size={17} />}
-            {tried
-              ? 'Request sent · see the refusal above'
-              : role === 'guide'
-                ? 'Try to publish the driver’s result'
-                : 'Try to start the navigator’s comparison'}
+            {denied ? <ShieldX size={17} /> : <FlaskConical size={17} />}
+            {denied
+              ? 'Request refused by Cedar'
+              : pending
+                ? 'Waiting for Cedar…'
+                : role === 'guide'
+                  ? 'Try to publish the driver’s result'
+                  : 'Try to start the navigator’s comparison'}
           </button>
         )}
         <div className="caption" id="probe-note">

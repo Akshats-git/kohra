@@ -13,7 +13,7 @@ import {
   CornerDownRight,
 } from 'lucide-react'
 import { previewStop } from '../game/comparison'
-import { centre, firstRoad, heading } from '../game/drive'
+import { centre, firstRoad, fog, heading } from '../game/drive'
 import { cloudRoom, type Room } from '../net/useRoom'
 import { Replay } from './Replay'
 import type { Snapshot, Warning } from '../net/protocol'
@@ -152,6 +152,8 @@ function Route({ info: s }: { info: Snapshot }) {
     const m = s.metres + (i - 12) * 5
     return x(m) + ',' + y(m)
   }).join(' ')
+  const second = s.metres >= fog.update
+  const distance = (second ? fog.return : fog.entry) - s.metres
   const status =
     s.phase === 'pause'
       ? 'Driver paused'
@@ -161,28 +163,31 @@ function Route({ info: s }: { info: Snapshot }) {
           : 'Drive starting…'
         : s.seen
           ? 'Truck in sight'
-          : s.metres < 95
-            ? 'Fog in ' + (95 - s.metres) + ' m'
-            : s.metres < 215
+          : distance > 0
+            ? 'Fog in ' + distance + ' m'
+            : s.metres < (second ? fog.dense : fog.first)
               ? 'Visibility dropping'
-              : 'Dense fog'
+              : second
+                ? 'Second bank'
+                : 'First bank'
   return (
     <div className="routeView">
-      <svg viewBox="0 0 340 216" className="map" aria-label="Upcoming highway and fog bank">
+      <svg viewBox="0 0 340 216" className="map" aria-label="Upcoming highway and two fog banks">
         <defs>
           <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse" y={y(0) % 24}>
             <path d="M24 0H0V24" fill="none" stroke="#89aece" opacity=".12" />
           </pattern>
           <linearGradient id="mist" x2="0" y2="1">
-            <stop stopColor="#8db4c9" stopOpacity=".35" />
-            <stop offset="1" stopColor="#78bddb" stopOpacity=".06" />
+            <stop stopColor="#7db3cc" stopOpacity=".09" />
+            <stop offset=".5" stopColor="#97c9dc" stopOpacity=".45" />
+            <stop offset="1" stopColor="#78bddb" stopOpacity=".1" />
           </linearGradient>
           <pattern
             id="fogStrokes"
             width="42"
             height="17"
             patternUnits="userSpaceOnUse"
-            y={y(95) % 17}
+            y={y(fog.entry) % 17}
           >
             <path
               d="M3 5h17m7 8h8"
@@ -204,9 +209,31 @@ function Route({ info: s }: { info: Snapshot }) {
           strokeDasharray="8 8"
           strokeDashoffset={-y(0)}
         />
-        <rect width="340" height={y(95)} fill="url(#mist)" />
-        <rect width="340" height={y(95)} fill="url(#fogStrokes)" />
-        <path d={'M0 ' + y(95) + 'h340'} stroke="#84cfd1" strokeDasharray="5 5" />
+        <rect y={y(fog.gap)} width="340" height={y(fog.entry) - y(fog.gap)} fill="url(#mist)" />
+        <rect
+          y={y(fog.gap)}
+          width="340"
+          height={y(fog.entry) - y(fog.gap)}
+          fill="url(#fogStrokes)"
+        />
+        <rect width="340" height={y(fog.return)} fill="#85b3ce" opacity=".32" />
+        <rect width="340" height={y(fog.return)} fill="url(#fogStrokes)" />
+        {[fog.entry, fog.return].map((m) => (
+          <path key={m} d={'M0 ' + y(m) + 'h340'} stroke="#84cfd1" strokeDasharray="5 5" />
+        ))}
+        <path
+          d={
+            'M' +
+            x(s.metres) +
+            ' 162L' +
+            (x(s.metres + 64) + 26) +
+            ' 112L' +
+            (x(s.metres + 64) - 26) +
+            ' 112Z'
+          }
+          fill="#ffc051"
+          opacity=".12"
+        />
         <g
           transform={`translate(${x(s.metres)} 173) rotate(${(Math.atan((heading(road, s.metres) * 6) / 0.83) * 180) / Math.PI})`}
         >
@@ -219,18 +246,24 @@ function Route({ info: s }: { info: Snapshot }) {
         <b>{status}</b>
         <span>{s.metres < 205 ? (s.dir > 0 ? 'Right' : 'Left') + ' bend' : 'Straight ahead'}</span>
       </div>
-      <span className="route">NH 44</span>
+      <div className="bankProgress" aria-label={second ? 'Second fog bank' : 'First fog bank'}>
+        <span className={!second ? 'activeBank' : ''}>01</span>
+        <span className={second ? 'activeBank' : ''}>02</span>
+      </div>
     </div>
   )
 }
 
-function Forecast({ info: s }: { info: Pick<Snapshot, 'speed' | 'limit'> }) {
+function Forecast({ info: s }: { info: Pick<Snapshot, 'speed' | 'limit'> & { metres?: number } }) {
   const { needed, margin } = previewStop(s.speed, s.limit)
   const extent = Math.max(s.limit, needed, 1)
   return (
     <div className={'forecast' + (margin < 0 ? ' short' : '')}>
       <div className="between">
-        <label>Fog ahead · {s.limit} m</label>
+        <label>
+          {s.metres !== undefined ? (s.metres < fog.update ? 'Bank 1' : 'Bank 2') : 'Fog ahead'} ·{' '}
+          {s.limit} m
+        </label>
         <strong>
           {Math.abs(margin).toFixed(1)} m {margin < 0 ? 'short' : 'clear'}
         </strong>
@@ -261,6 +294,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
     return <Replay room={room} event={s.result} previous={s.previous} call={s.call} exit={exit} />
   const right = (s?.dir ?? 1) > 0
   const locked = !!sent || s?.phase !== 'drive' || s.seen
+  const short = !!s && !s.seen && previewStop(s.speed, s.limit).margin < 0
   return (
     <div className="navigator">
       <section className={s ? 'guidance' : ''}>
@@ -277,8 +311,8 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
             </div>
             <h2>You're connected</h2>
             <p>
-              Watch the stopping estimate. If it says <b>short</b>, warn the driver before the truck
-              appears.
+              Watch for two fog banks. The forecast changes as the first clears. If it says{' '}
+              <b>short</b>, warn the driver.
             </p>
             <div className="practice">
               <label>Radio check · 70 km/h</label>
@@ -323,7 +357,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
                 <p>Watch for the braking replay.</p>
               </div>
             ) : (
-              <Forecast info={s} />
+              <Forecast key={s.metres < fog.update ? 1 : 2} info={s} />
             )}
             <div className="pings">
               <button
@@ -337,7 +371,11 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
                 <CloudFog />
                 Fog ahead
               </button>
-              <button className="main" disabled={locked} onClick={() => alertDriver('Slow down')}>
+              <button
+                className={'main' + (short ? '' : ' standbyBrake')}
+                disabled={locked}
+                onClick={() => alertDriver('Slow down')}
+              >
                 <OctagonAlert />
                 Slow down
               </button>
@@ -350,8 +388,12 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
                   : locked
                     ? 'Waiting for driver'
                     : s.call
-                      ? 'First call · ' + s.call.text + ' · ' + s.call.speed + ' km/h'
-                      : 'Tap to warn the driver'}
+                      ? 'Key call · ' + s.call.text + ' · ' + s.call.speed + ' km/h'
+                      : s.metres < fog.update
+                        ? 'Watch for the next forecast'
+                        : short
+                          ? 'More road needed to stop'
+                          : 'Tap to warn the driver'}
             </div>
           </>
         )}

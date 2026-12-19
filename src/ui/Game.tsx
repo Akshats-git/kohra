@@ -17,14 +17,14 @@ import {
   Radio,
   Cloud,
 } from 'lucide-react'
-import { Drive, neutral, nextRoad, stopping, toKmh, type Controls } from '../game/drive'
+import { Drive, fog, neutral, nextRoad, stopping, toKmh, type Controls } from '../game/drive'
 import type { SplitFrame } from '../game/comparison'
 import { Motor } from '../game/audio'
 import { Replay } from './Replay'
 import { BrakeGuide, Lobby, Navigator } from './Room'
 import { BuiltOnAws } from './Architecture'
 import { useRoom } from '../net/useRoom'
-import { snapshot, type Callout, type Phase } from '../net/protocol'
+import { snapshot, receivedCall, callSummary, type ReceivedCall, type Phase } from '../net/protocol'
 
 const motor = new Motor()
 const keys: Record<string, keyof Controls> = {
@@ -88,11 +88,11 @@ export function Game() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('menu')
   const state = useRef<Phase>('menu')
-  const firstCall = useRef<Callout | null>(null)
+  const radio = useRef<ReceivedCall | null>(null)
   const room = useRoom((text) => {
     const d = drive.current
     if (state.current !== 'drive' || d.sight) return false
-    firstCall.current ??= { text, speed: Math.round(toKmh(d.speed)) }
+    radio.current = receivedCall(d, radio.current, text)
     motor.cue(770, 0.3)
     return true
   })
@@ -127,7 +127,8 @@ export function Game() {
   }, [needsScene, scene])
   useEffect(() => {
     if (room.role !== 'driver' || phase === 'menu') return
-    const send = () => room.send(snapshot(drive.current, state.current, firstCall.current))
+    const send = () =>
+      room.send(snapshot(drive.current, state.current, callSummary(drive.current, radio.current)))
     send()
     if (phase !== 'drive') return
     const interval = setInterval(send, 200)
@@ -146,7 +147,7 @@ export function Game() {
   }
   function start(mode: 'first' | 'new' | 'retry' = 'first') {
     setModal(null)
-    firstCall.current = null
+    radio.current = null
     room.clearRound()
     drive.current =
       mode === 'retry' ? drive.current.retry() : new Drive(mode === 'new' ? nextRoad() : undefined)
@@ -343,7 +344,7 @@ export function Game() {
               <span className="route">NH 44</span> Towards Delhi <ArrowUpRight size={15} />
             </div>
             <div>
-              <CloudFog size={19} /> Dense fog <span className="dot" /> 40 m visibility
+              <CloudFog size={19} /> Patchy fog <span className="dot" /> Two fog banks
             </div>
           </footer>
         </div>
@@ -380,7 +381,7 @@ export function Game() {
               <Radio size={15} /> {room.ready ? 'Linked' : 'Rejoin'} · {room.code}
             </span>
           )}
-          {phase === 'drive' && firstCall.current && room.warning && !hud.sight && (
+          {phase === 'drive' && radio.current && room.warning && !hud.sight && (
             <div className="call" role="status">
               <Radio size={16} /> {room.warning}
             </div>
@@ -389,7 +390,7 @@ export function Game() {
           {phase === 'ready' ? (
             <div className="count">
               <h2>{count}</h2>
-              <b>{drive.current.previous ? 'Second chance' : 'Slow down before the fog.'}</b>
+              <b>{drive.current.previous ? 'Second chance' : 'Two fog banks ahead'}</b>
               <span>
                 {drive.current.previous
                   ? 'Same road · Same fog · Try a new approach'
@@ -410,12 +411,14 @@ export function Game() {
                 'Accelerate to continue'
               ) : hud.edge ? (
                 'Return to your lane'
-              ) : hud.metres < 58 ? (
+              ) : hud.metres < fog.entry ? (
                 'Cruise on · Hold brake to slow'
-              ) : hud.metres < 110 ? (
-                'Bend ahead'
-              ) : hud.metres < 190 ? (
-                'Fog thickening'
+              ) : hud.metres < fog.first ? (
+                'First fog bank'
+              ) : hud.metres >= fog.update && hud.metres < fog.gap ? (
+                'Visibility rising'
+              ) : hud.metres >= fog.return && hud.metres < fog.dense ? (
+                'Fog closing in'
               ) : (
                 ''
               )}
@@ -465,7 +468,7 @@ export function Game() {
         <Replay
           room={room}
           pair={pair}
-          call={firstCall.current}
+          call={callSummary(drive.current, radio.current)}
           event={drive.current.sight}
           previous={drive.current.previous?.event ?? null}
           retry={() => start('retry')}

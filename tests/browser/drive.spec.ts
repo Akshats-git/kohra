@@ -95,9 +95,12 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await expect(third.getByRole('alert')).toContainText('already')
   await page.getByText('Start drive').click()
   await expect(page.locator('.notice')).toBeVisible()
-  await expect(guest.locator('.forecast')).toContainText('17.3 m short')
-  await expect(guest.getByText('Slow down', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(guest.locator('.forecast')).toContainText('10.7 m clear')
   await expect(page.locator('.call')).toHaveCount(0)
+  await guest.getByRole('button', { name: 'Bend right' }).tap()
+  await expect(page.locator('.call')).toHaveText('Bend right')
+  await expect(guest.locator('.forecast')).toContainText('17.3 m short', { timeout: 30000 })
+  await expect(guest.getByText('Slow down', { exact: true })).toBeInViewport({ ratio: 1 })
   await guest.getByText('Slow down', { exact: true }).tap()
   await expect(page.locator('.call')).toContainText('Slow down')
   await guest.close()
@@ -109,6 +112,7 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await expect(third.getByText('Collision')).toBeVisible()
   for (const player of [page, third]) {
     await expect(player.locator('.radioLog')).toContainText('Slow down')
+    await expect(player.locator('.radioLog')).toContainText('s before sight')
     await expect(player.locator('.radioLog')).toContainText('70 → 70 km/h')
   }
   await page.getByText('Try a 1 s delay in the comparison').click()
@@ -131,6 +135,7 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await expect(third.locator('.decision.denied')).toContainText(
     'Navigator tried to publish a result',
   )
+  await expect(third.getByText('Request refused by Cedar')).toBeDisabled()
   await third.getByLabel('Close activity').click()
   await page.getByLabel('Back to debrief').click()
   await expect(page.locator('.auditButton.refused')).toBeVisible()

@@ -256,7 +256,7 @@ function Comparison({
             : hypothesis
               ? '1 s delay'
               : call?.speed === speed && speed !== Math.round(toKmh(event.speed))
-                ? 'At first call'
+                ? 'At call'
                 : 'What if'
         }
         time={t}
@@ -418,7 +418,8 @@ export function Replay({
             <div className="radioLog">
               <span>
                 <Radio size={15} />
-                First call · {call.text}
+                {call.text}
+                {call.lead !== undefined && ' · ' + call.lead.toFixed(1) + ' s before sight'}
               </span>
               <b>
                 {call.speed} → {Math.round(toKmh(event.speed))} km/h at sight

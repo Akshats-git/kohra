@@ -20,7 +20,11 @@ test('a cloud room relays a warning, a result and a refused forgery', async ({ b
   await expect(page.getByText('Practice call received')).toBeVisible()
 
   await page.getByText('Start drive').click()
-  await expect(guide.locator('.forecast')).toContainText('17.3 m short')
+  await expect(guide.locator('.forecast')).toContainText('10.7 m clear')
+  await expect(page.locator('.call')).toHaveCount(0)
+  await guide.getByRole('button', { name: 'Bend right' }).tap()
+  await expect(page.locator('.call')).toHaveText('Bend right')
+  await expect(guide.locator('.forecast')).toContainText('17.3 m short', { timeout: 30000 })
   await guide.getByText('Slow down', { exact: true }).tap()
   await expect(page.locator('.call')).toContainText('Slow down')
   await page.keyboard.down('Space')

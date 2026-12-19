@@ -28,15 +28,31 @@ export function stopping({ speed, visibility, reaction }: Encounter) {
 
 export type Controls = { gas: boolean; brake: boolean; left: boolean; right: boolean }
 export const neutral = (): Controls => ({ gas: false, brake: false, left: false, right: false })
-export type Road = { truck: number; visibility: number; direction: number }
-export const firstRoad: Road = { truck: 350, visibility: 40, direction: 1 }
+export type Road = { truck: number; visibility: number; direction: number; firstBank?: number }
+export const firstRoad: Road = { truck: 350, visibility: 40, direction: 1, firstBank: 68 }
 export const nextRoad = (): Road => ({
   truck: 310 + Math.floor(Math.random() * 100),
+  firstBank: [48, 55, 64, 76][Math.floor(Math.random() * 4)],
   visibility: [32, 36, 40, 45, 50][Math.floor(Math.random() * 5)],
   direction: Math.random() < 0.5 ? 1 : -1,
 })
+// Route distances in metres. Every generated encounter begins after the
+// second bank has settled. The navigator learns the next value on the way out.
+export const fog = { entry: 32, first: 77, update: 105, gap: 157, return: 190, dense: 248 }
+export function forecastAt(road: Road, metres: number) {
+  return metres < fog.update ? (road.firstBank ?? 68) : road.visibility
+}
+function blend(start: number, end: number, metres: number) {
+  const t = clamp((metres - start) / (end - start), 0, 1)
+  return t * t * (3 - 2 * t)
+}
 export function visibilityAt(road: Road, metres: number) {
-  return road.visibility + (120 - road.visibility) * clamp((215 - metres) / 120, 0, 1)
+  const first = blend(fog.entry, fog.first, metres) - blend(fog.update, fog.gap, metres)
+  return (
+    120 -
+    (120 - (road.firstBank ?? 68)) * first -
+    (120 - road.visibility) * blend(fog.return, fog.dense, metres)
+  )
 }
 // A shallow S leads to a straight. Both the navigator and windshield sample this curve.
 export function centre(road: Road, z: number) {

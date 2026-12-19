@@ -180,9 +180,10 @@ export function BuiltOnAws({ close }: { close: () => void }) {
       </div>
       <h2>Built on AWS</h2>
       <p>
-        Every room message goes through API Gateway to a Lambda relay. Before it acts, the relay
-        asks Amazon Verified Permissions to check the sender's seat against four Cedar policies. The
-        physics stays in code. Bedrock may only phrase the debrief.
+        {cloudRoom
+          ? 'API Gateway sends room messages to Lambda. The relay asks Amazon Verified Permissions to check each player’s role against the Cedar policies.'
+          : 'This game runs locally. The relay checks each player’s role with Cedar from AWS. The diagram shows how the optional cloud deployment uses those same policies.'}{' '}
+        The simulation calculates the numbers. Bedrock can phrase the debrief.
       </p>
       <div className="archScroll">
         <ArchitectureDiagram />
