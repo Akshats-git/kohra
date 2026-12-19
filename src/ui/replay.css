@@ -723,3 +723,28 @@
     margin-top: 9px;
   }
 }
+
+.reportHeader .saveDrives {
+  margin: 0 8px 0 auto;
+  width: auto;
+  padding: 0 16px;
+  gap: 7px;
+}
+.reportHeader .auditButton ~ .saveDrives {
+  margin-left: 0;
+}
+@media (max-width: 540px) {
+  .reportHeader .saveDrives {
+    width: 44px;
+    padding: 0;
+    margin-right: 5px;
+  }
+  .saveDrives span {
+    display: none;
+  }
+}
+@media (max-width: 372px) {
+  .reportHeader:has(.saveDrives):has(.auditButton) label {
+    max-width: 64px;
+  }
+}

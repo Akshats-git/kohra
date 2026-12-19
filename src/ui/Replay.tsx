@@ -9,6 +9,7 @@ import {
   Columns2,
   Send,
   Sparkles,
+  Download,
 } from 'lucide-react'
 import type { Callout } from '../net/protocol'
 import { brakeLabel, comparisonSpeed } from '../game/comparison'
@@ -17,6 +18,7 @@ import { checkedReview, inspect, lessons, type Review } from '../game/review'
 import { RoomActivity } from './RoomActivity'
 import { SplitReplay, type Pair } from './SplitReplay'
 import type { Room } from '../net/useRoom'
+import { driveCard } from './driveCard'
 import './replay.css'
 
 type Run = ReturnType<typeof stopping>
@@ -358,6 +360,10 @@ export function Replay({
   call: Callout | null
 }) {
   const guest = !pair
+  const [saveError, setSaveError] = useState(false)
+  useEffect(() => {
+    if (previous) document.fonts.load('italic 800 54px "Barlow Condensed"').catch(() => {})
+  }, [previous])
   const [coach, setCoach] = useState<Review>(() => ({
     lesson: inspect(event).lesson,
     source: 'local',
@@ -392,11 +398,31 @@ export function Replay({
           {room.activity && room.activity.decisions.length > 0 && (
             <RoomActivity log={room.activity} role={room.role} probe={room.probe} />
           )}
+          {previous && (
+            <button
+              className="icon saveDrives"
+              title="Save both recorded drives as a PNG"
+              aria-label="Save both recorded drives as a PNG"
+              onClick={() => {
+                const url = driveCard(previous, event, call)
+                setSaveError(!url)
+                if (!url) return
+                const link = document.createElement('a')
+                link.download = 'kohra-two-drives.png'
+                link.href = url
+                link.click()
+              }}
+            >
+              <Download size={18} />
+              <span>Save drives</span>
+            </button>
+          )}
           <button className="icon" aria-label="Main menu" onClick={exit}>
             <House size={18} />
           </button>
         </div>
         <div className="outcome">
+          {saveError && <p role="alert">Image export unavailable on this device.</p>}
           <h2>{run.hit ? 'Collision' : 'Stopped in time'}</h2>
           <div className={run.hit ? 'bad' : 'good'}>
             {run.hit

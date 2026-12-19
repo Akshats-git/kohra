@@ -1,4 +1,18 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+async function downloadCard(page: Page) {
+  const save = page.getByRole('button', { name: 'Save both recorded drives as a PNG' })
+  await expect(save).toBeInViewport()
+  const download = page.waitForEvent('download')
+  await save.click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('kohra-two-drives.png')
+  const bytes = await readFile(await file.path())
+  expect(bytes.toString('ascii', 1, 4)).toBe('PNG')
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1080, 1350])
+  return bytes
+}
 
 test('solo keyboard, pause, stop, replay and retry', async ({ page }) => {
   const errors: string[] = []
@@ -178,8 +192,13 @@ test('co-op host, code and link join, navigator control and shared crash', async
     await expect(player.locator('.radioLog')).toHaveCount(0)
     await expect(player.locator('.alt .bad')).toContainText('Impact at 70 km/h')
   }
+  await third.setViewportSize({ width: 320, height: 670 })
+  await third.evaluate(() => document.fonts.ready)
+  const phoneCard = await downloadCard(third)
   await page.getByRole('button', { name: 'What if' }).click()
   await page.getByLabel(/What if ·/).fill('85')
+  // The driver has adjusted a hypothetical speed. The two PNGs still match.
+  expect(phoneCard.equals(await downloadCard(page))).toBe(true)
   await third.getByText('Play on driver’s screen').click()
   await expect(page.locator('.filmTop')).toContainText('Two recorded drives')
   await expect(page.locator('.other .filmTitle')).toContainText('No brake')
