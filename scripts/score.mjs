@@ -46,8 +46,10 @@ export function score(seconds, rate, beats) {
   ]) {
     voice(time, 0.7, hz, 0.19, 0.004, 7, 0.23)
   }
-  voice(beats.impact, 1.8, 57, 0.26, 0.009, 3, 0.65)
-  voice(beats.impact, 0.83, 96, 0.16, 0.01, 6, 0.22)
+  for (const time of [beats.crash, beats.impact]) {
+    voice(time, 1.8, 57, 0.26, 0.009, 3, 0.65)
+    voice(time, 0.83, 96, 0.16, 0.01, 6, 0.22)
+  }
   for (let i = 0; i < samples.length; i++)
     samples[i] *= Math.min(1, i / rate / 0.3, (seconds - i / rate) / 2.2)
   return Buffer.from(samples.buffer)

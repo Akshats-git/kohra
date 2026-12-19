@@ -42,10 +42,53 @@ try {
   await guide.goto(base + '?room=' + code)
   await expect(guide.getByText("You're connected")).toBeVisible()
   await Promise.all(clients.map((p) => p.evaluate(() => document.fonts.ready)))
+  const ms = (i) => Math.round((i * 1000) / fps)
+  let frame = 0
+  async function capture() {
+    await Promise.all(
+      clients.map((p, index) =>
+        p.screenshot({
+          path: join(frames, index + '-' + String(frame).padStart(4, '0') + '.jpg'),
+          quality: 94,
+        }),
+      ),
+    )
+    if (frame % (fps * 4) === 0) console.log('Recorded', frame / fps, 'seconds')
+    frame++
+  }
+  async function step(i) {
+    await Promise.all(clients.map((p) => p.clock.fastForward(ms(i + 1) - ms(i))))
+  }
+  const lobby = 5 * fps
+  for (let i = 0; i < lobby; i++) {
+    if (i === 2 * fps) {
+      await guide.getByText('Test “Slow down”').tap()
+      await expect(driver.getByText('Practice call received')).toBeVisible()
+    }
+    await step(i)
+    await capture()
+  }
+
+  // First attempt: keep cruising until the truck is visible. Tap the brake
+  // after one simulated second, then opt into the same road from the results.
   await driver.getByText('Start drive').click()
   await expect(guide.locator('.map')).toBeVisible()
+  let firstSight = -1,
+    crash = -1
+  for (let i = 0; i < fps * 32; i++) {
+    if (firstSight !== -1 && frame === firstSight + fps + 1) await driver.keyboard.press('Space')
+    await step(i)
+    if (firstSight === -1 && (await driver.getByText('Brake now').isVisible())) firstSight = frame
+    if (crash === -1 && (await driver.locator('.report').isVisible())) crash = frame
+    await capture()
+    if (crash !== -1 && frame >= crash + 4 * fps) break
+  }
+  await expect(driver.locator('.outcome .bad')).toHaveText('Impact at 47 km/h')
+  await expect(driver.locator('.radioLog')).toHaveCount(0)
+  await driver.getByRole('button', { name: /Second chance/ }).click()
+  await expect(guide.getByText('Second chance')).toBeVisible()
+  const retry = frame
 
-  const ms = (i) => Math.round((i * 1000) / fps)
   let sawTruck = -1,
     finished = -1
   for (let i = 0; i < fps * 55; i++) {
@@ -63,7 +106,11 @@ try {
       if (offset === 6 * fps) {
         await guide.getByText('Play on driver’s screen').tap()
         await expect(driver.getByLabel('3D braking replay')).toBeVisible()
-        await expect(driver.locator('.filmTop')).toContainText('40 m fog · Same 1.00 s delay')
+        await expect(driver.locator('.filmTop')).toContainText('40 m fog · Two recorded drives')
+        await expect(driver.locator('.filmTitle small')).toHaveText([
+          '1.00 s delay',
+          '1.00 s delay',
+        ])
       }
       if (offset === 13 * fps) {
         await driver.getByLabel('Back to debrief').click()
@@ -76,21 +123,13 @@ try {
       }
       if (offset === 17 * fps) await driver.getByLabel('Close activity').click()
     }
-    await Promise.all(clients.map((p) => p.clock.fastForward(ms(i + 1) - ms(i))))
+    await step(i)
     if (sawTruck === -1 && (await driver.getByText('Brake now').isVisible())) sawTruck = i
     if (finished === -1 && (await driver.locator('.report').isVisible())) {
       finished = i
       await expect(guide.locator('.report')).toBeVisible()
     }
-    await Promise.all(
-      clients.map((p, index) =>
-        p.screenshot({
-          path: join(frames, index + '-' + String(i).padStart(4, '0') + '.jpg'),
-          quality: 94,
-        }),
-      ),
-    )
-    if (i % (fps * 4) === 0) console.log('Recorded', i / fps, 'seconds')
+    await capture()
     if (finished !== -1 && i - finished >= fps * 18) break
   }
   for (const page of clients) {
@@ -99,7 +138,10 @@ try {
     await expect(page.locator('.alt .bad')).toContainText('47 km/h')
     await expect(page.locator('.radioLog')).toContainText('70 → 50 km/h')
   }
-  await writeFile('work/timing.json', JSON.stringify({ fps, sawTruck, finished }))
+  await writeFile(
+    'work/timing.json',
+    JSON.stringify({ fps, lobby, firstSight, crash, retry, sawTruck, finished }),
+  )
   execFileSync(
     'ffmpeg',
     [

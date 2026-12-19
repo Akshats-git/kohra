@@ -8,9 +8,14 @@ import { score } from './score.mjs'
 const video = 'work/kohra-rehearsal.mp4'
 const dir = '.build/film'
 mkdirSync(dir, { recursive: true })
-const { fps, finished, sawTruck } = JSON.parse(readFileSync('work/timing.json', 'utf8'))
-const result = finished / fps
-const sight = sawTruck / fps
+const { fps, lobby, firstSight, crash, retry, finished, sawTruck } = JSON.parse(
+  readFileSync('work/timing.json', 'utf8'),
+)
+if (!(lobby < firstSight && firstSight < crash && crash < retry && sawTruck < finished))
+  throw new Error('Run npm run demo:record to capture both drives before cutting the film.')
+const second = retry / fps
+const result = second + finished / fps
+const sight = second + sawTruck / fps
 const split = result + 6
 const src = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64')
 function font(name, path) {
@@ -80,54 +85,78 @@ card(
   'December. Two students head back to Delhi after exams. The driver has a laptop. The navigator joins by phone.',
   `<img class="frame" src="${src('work/menu.jpg', 'image/jpeg')}">`,
 )
-const lead = 11
 play(
   0,
-  4.8,
-  '01 / Two browsers, one room',
-  'The driver can see <b>120 m.</b> The phone warns of a drop to <b>40 m.</b>',
+  lobby / fps,
+  '01 / Radio check',
+  'The navigator tests a warning. <b>Watch it arrive on the laptop.</b>',
 )
 play(
-  4.8,
-  9.5,
-  '02 / The call',
-  'At 70 km/h, a one-second delay leaves a <b>17.3 m shortfall.</b> The passenger speaks up.',
+  firstSight / fps - 2,
+  crash / fps,
+  '02 / First drive',
+  'No call on this drive. At <b>70 km/h</b>, the driver brakes <b>one second</b> after seeing the truck.',
 )
 play(
-  9.5,
-  14,
-  '03 / Before the bend',
+  crash / fps,
+  second,
+  '03 / Collision',
+  'Impact at <b>47 km/h.</b> Can the same driver stop with the same brake delay?',
+)
+// All remaining gameplay runs continuously from the start of the retry.
+const lead = chapters.reduce((frames, ch) => frames + Math.round(ch.length * fps), 0) / fps - second
+play(
+  second,
+  second + 4.8,
+  '04 / Second chance',
+  'Same road. The driver sees <b>120 m.</b> The phone warns of a drop to <b>40 m.</b>',
+)
+play(
+  second + 4.8,
+  second + 9.5,
+  '05 / The call',
+  'The phone predicts a <b>17.3 m shortfall.</b> This time the navigator calls “Slow down.”',
+)
+play(
+  second + 9.5,
+  second + 14,
+  '06 / Before the bend',
   'The driver slows to <b>50 km/h.</b> The phone now predicts room to stop.',
 )
 play(
-  14,
-  19,
-  '04 / The blind spot',
+  second + 14,
+  second + 19,
+  '07 / The blind spot',
   'The map shows the bend and the fog. <b>Neither player can see the truck.</b>',
 )
-play(19, sight, '05 / Dense fog', 'The driver holds speed. <b>Watch the centre of the lane.</b>')
+play(
+  second + 19,
+  sight,
+  '08 / Dense fog',
+  'The driver holds speed. <b>Watch the centre of the lane.</b>',
+)
 play(
   sight,
   result,
-  '06 / First sight',
-  'The clock starts at first sight. The driver taps the brake <b>one second later.</b>',
+  '09 / First sight',
+  'Same truck. The driver brakes after <b>one second</b> again.',
 )
 play(
   result,
   split,
-  '07 / The comparison',
-  'They stop <b>7.1 m clear.</b> What if they had kept going at <b>70 km/h?</b>',
+  '10 / The comparison',
+  'They stop <b>7.1 m clear.</b> Both attempts line up at the instant the truck appeared.',
 )
 play(
   split,
   split + 7,
-  '08 / Replay together',
-  'The navigator starts the 3D replay. <b>Same truck. Same brake delay.</b>',
+  '11 / Replay together',
+  'The navigator starts the 3D replay. <b>Second drive on the left. First drive on the right.</b>',
 )
 play(
   split + 7,
   split + 11,
-  '09 / Inside the relay',
+  '12 / Inside the relay',
   'The local server uses <b>Cedar from AWS</b> to check each player’s permissions.',
 )
 card(
@@ -199,7 +228,8 @@ const rate = 44100
 writeFileSync(
   dir + '/audio.raw',
   score(total / fps, rate, {
-    warning: lead + 5,
+    warning: lead + second + 5,
+    crash: lead + crash / fps - 0.95,
     sight: lead + sight,
     stop: lead + result - 0.95,
     impact: lead + split + 2.27,
