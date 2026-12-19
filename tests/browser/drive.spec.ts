@@ -62,6 +62,11 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await guest.getByLabel('Room code').fill(code)
   await guest.getByRole('dialog').getByRole('button', { name: 'Join room' }).tap()
   await expect(guest.getByText("You're connected")).toBeVisible()
+  await expect(page.getByText('Navigator linked')).toBeVisible()
+  await expect(page.locator('.code')).toHaveCount(0)
+  await guest.getByText('Test “Slow down”').tap()
+  await expect(guest.getByText('Practice call sent')).toBeDisabled()
+  await expect(page.getByText('Practice call received')).toBeVisible()
   const third = await browser.newPage({ viewport: { width: 335, height: 620 } })
   const highwayLoads: string[] = []
   third.on('request', (request) => {
@@ -82,6 +87,7 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await page.getByText('Start drive').click()
   await expect(page.locator('.notice')).toBeVisible()
   await expect(guest.locator('.forecast')).toContainText('17.3 m short')
+  await expect(page.locator('.call')).toHaveCount(0)
   await guest.getByText('Slow down', { exact: true }).tap()
   await expect(page.locator('.call')).toContainText('Slow down')
   await guest.close()

@@ -185,6 +185,7 @@ p {
 }
 .hero p {
   font-size: clamp(14px, 1.17vw, 21px);
+  max-width: 32ch;
   margin-top: 7px;
 }
 .choices {
@@ -610,14 +611,6 @@ footer {
   padding: 20px;
   width: min(460px, 100%);
   margin: auto;
-}
-.standby {
-  padding: 10vh 0;
-}
-.standby h2 {
-  font: 700 45px var(--head);
-  text-transform: uppercase;
-  margin: 22px 0 12px;
 }
 .guidance {
   display: grid;

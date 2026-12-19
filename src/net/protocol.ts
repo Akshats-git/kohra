@@ -91,6 +91,7 @@ export function validReplay(
   )
 }
 export type FromServer =
+  | { type: 'check' }
   | { type: 'room'; code: string; role: 'driver' | 'guide'; address?: string }
   | { type: 'peer'; connected: boolean }
   | { type: 'error'; message: string }

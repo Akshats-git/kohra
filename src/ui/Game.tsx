@@ -20,7 +20,7 @@ import { Drive, neutral, nextRoad, stopping, toKmh, type Controls } from '../gam
 import type { SplitFrame } from '../game/comparison'
 import { Motor } from '../game/audio'
 import { Replay } from './Replay'
-import { Lobby, Navigator } from './Room'
+import { BrakeGuide, Lobby, Navigator } from './Room'
 import { useRoom } from '../net/useRoom'
 import { snapshot, type Callout, type Phase } from '../net/protocol'
 
@@ -309,7 +309,7 @@ export function Game() {
             </div>
             <h1>KOHRA</h1>
             <h3>One drives. One guides.</h3>
-            <p>Find your way home through the winter fog.</p>
+            <p>Drive through Delhi’s winter fog. A friend guides you by phone.</p>
             <div className="choices">
               <button
                 className="main"
@@ -469,7 +469,7 @@ export function Game() {
       )}
       {help && (
         <div className="shade">
-          <section className="panel" role="dialog" aria-label="How to play">
+          <section className="panel briefing" role="dialog" aria-label="How to play">
             <div className="between">
               <label>Driver briefing</label>
               <button className="icon" onClick={() => setHelp(false)} aria-label="Close">
@@ -478,13 +478,10 @@ export function Game() {
             </div>
             <h2>How to play</h2>
             <p>
-              You're cruising at 70 km/h. A truck has stopped beyond the bend. Slow down while you
-              can still see the road.
+              Stop before the truck. Drive solo or host a room so a friend can warn you about the
+              fog ahead.
             </p>
-            <p>
-              Host a drive to pair a navigator. They can see upcoming bends and fog banks and send
-              you warnings. Solo works without a partner.
-            </p>
+            <BrakeGuide />
             <div className="lines">
               <div>
                 <b>Steer</b>
@@ -500,8 +497,8 @@ export function Game() {
               </div>
             </div>
             <p>
-              Or hold the on-screen pedals. Releasing holds your speed. Once the truck appears, tap
-              brake to commit to a full stop.
+              Use the keys or on-screen controls. After the drive, try the same road again and
+              compare both runs.
             </p>
             <p className="caption">Simplified simulation · No real-world speed advice</p>
             <button className="main full" onClick={() => setHelp(false)}>

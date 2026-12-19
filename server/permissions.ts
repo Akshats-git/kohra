@@ -9,6 +9,8 @@ export const cedarVersion = getCedarVersion()
 const policyId = 'kohra-room'
 const parsed = preparsePolicySet(policyId, {
   staticPolicies: {
+    'radio-check': `permit(principal, action == Action::"check", resource)
+      when { principal == resource.guide && context.phase == "menu" };`,
     'driver-telemetry': `permit(principal, action == Action::"state", resource)
       when { principal == resource.driver };`,
     'early-warning': `permit(principal, action == Action::"warning", resource)
@@ -20,7 +22,7 @@ const parsed = preparsePolicySet(policyId, {
 if (parsed.type !== 'success') throw new Error('Invalid room policies')
 
 type Members = { driver: string; guide?: string }
-type Action = 'state' | 'warning' | 'compare'
+type Action = 'state' | 'warning' | 'compare' | 'check'
 const player = (id: string) => ({ type: 'Player', id })
 
 // Identities come from the socket that joined the room. Messages cannot assign a

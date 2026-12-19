@@ -22,6 +22,10 @@ test('Cedar switches navigator permissions at sight and at the debrief', () => {
       for (const sender of ['d', 'g', 'outsider']) {
         const context = { phase, seen }
         assert.equal(
+          authorize('1', seats, sender, 'check', context),
+          sender === 'g' && phase === 'menu' ? 'radio-check' : null,
+        )
+        assert.equal(
           authorize('1', seats, sender, 'warning', context),
           sender === 'g' && phase === 'drive' && !seen ? 'early-warning' : null,
         )

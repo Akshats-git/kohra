@@ -4,15 +4,18 @@
 
 The Node relay runs [Cedar](https://aws.amazon.com/blogs/opensource/using-open-source-cedar-to-write-and-enforce-custom-authorization-policies/) locally through the official [WebAssembly package](https://github.com/cedar-policy/cedar/tree/main/cedar-wasm) (Apache-2.0). This AWS open-source component runs without an account. It ships with the server and stays out of the browser bundles. The [Winter Hacks brief](https://www.wemakedevs.org/aws/winter) includes Cedar among its local AWS options.
 
-The relay assigns each connection its own identity and maps it to one seat. On a message it passes the sender, room membership, requested action and last accepted drive state to [three policies](../server/permissions.ts).
+The relay assigns each connection its own identity and maps it to one seat. On a message it passes the sender, room membership, requested action and last accepted drive state to [four policies](../server/permissions.ts).
 
 | Policy | Person | Allowed action |
 | --- | --- | --- |
+| `radio-check` | Current navigator | Test the radio in the lobby before the countdown |
 | `driver-telemetry` | Driver | Publish the drive state and final encounter |
 | `early-warning` | Current navigator | Send a warning during the approach, before sight |
 | `post-drive-comparison` | Current navigator | Send a comparison after a result |
 
-The server checks payloads separately and keeps at most five recent accepted warning, result and comparison decisions in the room. A replacement navigator gets a new identity. A stale warning is also checked at the driver because the browser can see the truck before the next network snapshot. Cedar controls the seats within a room. Access to the six-digit code still matters, and the local relay is for trusted networks.
+The server lets each navigator send one practice call. Practice calls stay out of the driving history. The server checks payloads separately and keeps at most five recent approved warnings, results and comparisons in the room. A replacement navigator gets a new identity. The driver also checks incoming warnings because the browser can see the truck before the next network snapshot. Cedar controls the seats within a room. Access to the six-digit code still matters, and the local relay is for trusted networks.
+
+On a second chance, the host sends the previous encounter only with the new result. A navigator can request **Both drives** or supply a **What if** speed and an optional brake assumption. Only the driver's records supply the actual drive inputs. The optional reviewer receives just the latest encounter.
 
 After a multiplayer round, have the navigator select **Play on driver’s screen**. Return to the results and select **Cedar**. The panel shows the engine version, allowed actions and policy names for this round. The count excludes routine driving snapshots. Run `node --import tsx tests/permissions.test.ts` for allowed and denied cases using the real Cedar engine.
 

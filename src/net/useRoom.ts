@@ -6,6 +6,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const [role, setRole] = useState<'driver' | 'guide' | null>(null)
   const [remote, setRemote] = useState<Snapshot | null>(null)
   const [ready, setReady] = useState(false)
+  const [checked, setChecked] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [warning, setWarning] = useState<Warning | null>(null)
@@ -25,6 +26,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
     setCode('')
     setRole(null)
     setReady(false)
+    setChecked(false)
     setError('')
     setRemote(null)
     setPending(false)
@@ -52,6 +54,10 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
           break
         case 'peer':
           setReady(msg.connected)
+          setChecked(false)
+          break
+        case 'check':
+          setChecked(true)
           break
         case 'warning':
           if (!acceptWarning(msg.text)) break
@@ -106,6 +112,11 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
     [],
   )
   return {
+    checked,
+    checkRadio() {
+      const ws = socket.current
+      if (ws?.readyState === WebSocket.OPEN && !checked) ws.send(JSON.stringify({ type: 'check' }))
+    },
     activity,
     shared,
     clearRound,

@@ -5,16 +5,40 @@ import {
   ArrowLeft,
   X,
   Radio,
+  Check,
+  Truck,
   OctagonAlert,
   CloudFog,
   CornerDownLeft,
   CornerDownRight,
 } from 'lucide-react'
 import { previewStop } from '../game/comparison'
-import { centre, heading } from '../game/drive'
+import { centre, firstRoad, heading } from '../game/drive'
 import type { Room } from '../net/useRoom'
 import { Replay } from './Replay'
 import type { Snapshot, Warning } from '../net/protocol'
+import './briefing.css'
+
+export function BrakeGuide() {
+  return (
+    <div className="brakeGuide">
+      <div>
+        <CloudFog />
+        <div>
+          <b>Before the fog</b>
+          <p>Hold the brake to slow down. Release to cruise.</p>
+        </div>
+      </div>
+      <div>
+        <Truck />
+        <div>
+          <b>When the truck appears</b>
+          <p>Tap the brake once to commit to a full stop.</p>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function Lobby({
   room,
@@ -42,7 +66,7 @@ export function Lobby({
             <X size={18} />
           </button>
         </div>
-        <h2>{join ? 'Join a drive' : 'Invite a friend'}</h2>
+        <h2>{join ? 'Join a drive' : room.ready ? 'Navigator linked' : 'Invite a friend'}</h2>
         {room.error && <p role="alert">{room.error}</p>}
         {join ? (
           <form
@@ -69,23 +93,41 @@ export function Lobby({
               <ArrowRight size={18} />
             </button>
           </form>
+        ) : room.ready ? (
+          <div className="linked">
+            <div className={'radioTest' + (room.checked ? ' received' : '')} role="status">
+              <Radio size={22} />
+              {room.checked ? 'Practice call received' : 'Radio connected'}
+              {room.checked ? <strong>Slow down</strong> : <span>{room.code}</span>}
+            </div>
+            <BrakeGuide />
+            <p className="brakeHint">
+              Brake with <kbd>Space</kbd> or the on-screen pedal.
+            </p>
+            <button className="main full" onClick={start}>
+              Start drive <ArrowRight size={18} />
+            </button>
+          </div>
         ) : room.code ? (
           <div className="invite">
-            <p>Scan on the same Wi-Fi or join using this code.</p>
+            <p>
+              {local
+                ? 'Open this address in a second browser and choose Join room.'
+                : 'Scan on the same Wi-Fi or join using this code.'}
+            </p>
             {!local && <QRCodeSVG value={url.href} size={154} marginSize={3} />}
             <div className="code">{room.code}</div>
             {local ? (
               <p className="caption">
-                This link only works on this device. For phones, start the preview with --host on
-                trusted Wi-Fi.
+                On another device? Run npm run play and open the network address.
               </p>
             ) : (
               <a href={url.href} target="_blank" rel="noreferrer">
                 {url.host}
               </a>
             )}
-            <button className="main full" onClick={start} disabled={!room.ready}>
-              {room.ready ? 'Start drive' : 'Waiting for navigator…'} <Radio size={18} />
+            <button className="main full" disabled>
+              Waiting for navigator… <Radio size={18} />
             </button>
           </div>
         ) : room.pending ? (
@@ -180,7 +222,7 @@ function Route({ info: s }: { info: Snapshot }) {
   )
 }
 
-function Forecast({ info: s }: { info: Snapshot }) {
+function Forecast({ info: s }: { info: Pick<Snapshot, 'speed' | 'limit'> }) {
   const { needed, margin } = previewStop(s.speed, s.limit)
   const extent = Math.max(s.limit, needed, 1)
   return (
@@ -228,12 +270,36 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
         </div>
         {!s ? (
           <div className="standby">
-            <Radio color="#ffc051" size={52} />
+            <div className="radioBadge">
+              <Radio size={34} />
+            </div>
             <h2>You're connected</h2>
             <p>
-              Watch the fog ahead. If the driver needs more road than they can see, tap Slow down.
-              Waiting for the driver to start.
+              Watch the stopping estimate. If it says <b>short</b>, warn the driver before the truck
+              appears.
             </p>
+            <div className="practice">
+              <label>Radio check · 70 km/h</label>
+              <Forecast info={{ speed: 70, limit: firstRoad.visibility }} />
+              <button
+                className={room.checked ? 'testSent full' : 'main full'}
+                onClick={room.checkRadio}
+                disabled={room.checked}
+              >
+                {room.checked ? (
+                  <>
+                    <Check size={18} /> Practice call sent
+                  </>
+                ) : (
+                  <>
+                    <OctagonAlert size={19} /> Test “Slow down”
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="caption" role="status">
+              Waiting for driver to start
+            </div>
           </div>
         ) : (
           <>

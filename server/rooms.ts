@@ -66,6 +66,7 @@ export function attachRooms(server: import('node:net').Server) {
     const player = randomUUID()
     let code = '',
       joined: Room | undefined,
+      radioChecked = false,
       lastCall = 0,
       lastState = 0
     const reject = (message: string) => {
@@ -128,6 +129,11 @@ export function attachRooms(server: import('node:net').Server) {
         if (msg.data.phase === 'ready') joined.decisions = []
         if (msg.data.phase === 'result' && current.phase !== 'result')
           record(joined, { action: 'state', phase: current.phase, policy })
+      } else if (msg.type === 'check' && !radioChecked) {
+        if (!authorize(code, joined.members, player, 'check', current)) return
+        radioChecked = true
+        send(joined.driver, { type: 'check' })
+        send(ws, { type: 'check' })
       } else if (msg.type === 'warning' && warnings.includes(msg.text) && now - lastCall > 480) {
         const policy = authorize(code, joined.members, player, 'warning', current)
         if (!policy) return

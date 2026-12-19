@@ -1,0 +1,194 @@
+.panel.briefing,
+.panel.lobby {
+  width: min(100%, 480px);
+  padding: clamp(16px, 3vh, 28px);
+}
+.panel.briefing h2,
+.panel.lobby h2 {
+  margin-top: 5px;
+  font-size: clamp(36px, 6vh, 50px);
+}
+.brakeGuide {
+  margin: 17px 0;
+  display: grid;
+  gap: 16px;
+}
+.brakeGuide > div {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.brakeGuide svg {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 10px;
+  border: 1px solid #90e7cf29;
+  border-radius: 14px;
+  color: #94dfd8;
+  background: #80e3d309;
+}
+.brakeGuide > div:last-child svg {
+  border-color: #ffc05138;
+  color: var(--amber);
+  background: #ffc0510a;
+}
+.brakeGuide b {
+  font-size: 15px;
+}
+.brakeGuide p,
+.linked .brakeHint {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.linked .brakeHint {
+  margin: 0 0 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.brakeHint kbd {
+  color: var(--amber);
+  border-radius: 5px;
+  border: 1px solid #ffc05155;
+  padding: 3px 7px;
+  font: 500 12px var(--mono);
+}
+.radioTest {
+  min-height: 55px;
+  border: 1px solid #90e7cf36;
+  background: #73e8d30a;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  color: #90e7cf;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.radioTest span,
+.radioTest strong {
+  margin-left: auto;
+  font: 500 14px var(--mono);
+}
+.radioTest strong {
+  font: 700 17px var(--head);
+  text-transform: uppercase;
+  color: #0a1319;
+  background: var(--amber);
+  padding: 4px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+.radioBadge {
+  width: 76px;
+  aspect-ratio: 1;
+  border: 1px solid #71dbcc50;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: auto;
+  color: #8fe0ce;
+  background: radial-gradient(#84ebcc25, #73e8d303);
+  box-shadow:
+    0 0 0 10px #93d8bb07,
+    0 0 0 23px #93d8bb04;
+}
+.standby {
+  padding: clamp(20px, 6dvh, 65px) 0;
+}
+.standby h2 {
+  font: 700 clamp(35px, 10.5vw, 48px)/1.08 var(--head);
+  text-transform: uppercase;
+  margin: 32px 0 12px;
+}
+.standby > p b {
+  color: #ff9476;
+}
+.standby .caption {
+  color: #b4c7cf;
+  font-size: 11px;
+}
+.practice {
+  text-align: left;
+  margin: clamp(15px, 4vh, 32px) 0;
+  border-block: 1px solid var(--line);
+  padding: 20px 0;
+}
+.practice > label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 11px;
+}
+.testSent {
+  height: 56px;
+  font-size: 15px;
+  border-radius: 10px;
+  background: #8fe0ce15;
+  color: #98efd7;
+  border: 1px solid #8fe0ce50;
+}
+.testSent:disabled {
+  opacity: 1;
+  cursor: default;
+}
+@media (max-height: 675px) {
+  .standby {
+    padding: 18px 0 4px;
+  }
+  .standby h2 {
+    margin: 21px 0 9px;
+  }
+  .radioBadge {
+    width: 56px;
+  }
+  .practice {
+    padding: 14px 0;
+    margin: 16px 0;
+  }
+  .briefing .lines > div {
+    padding: 8px 0;
+  }
+  .briefing p {
+    font-size: 14px;
+    margin-bottom: 7px;
+  }
+  .briefing .brakeGuide {
+    margin: 12px 0;
+    gap: 8px;
+  }
+}
+@media (max-width: 440px) {
+  .radioTest {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .radioTest strong {
+    font-size: 15px;
+    padding-inline: 9px;
+  }
+  .brakeGuide > div {
+    gap: 12px;
+  }
+  .brakeGuide p {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .received strong {
+    animation: callin 0.25s ease-out;
+  }
+  .distanceBar > div {
+    transition: width 0.18s linear;
+  }
+  .distanceBar i {
+    transition: left 0.18s linear;
+  }
+  @keyframes callin {
+    from {
+      transform: scale(0.92);
+      opacity: 0.4;
+    }
+  }
+}
