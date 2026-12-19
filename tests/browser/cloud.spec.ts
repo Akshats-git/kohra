@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test'
 
-// Runs only against a deployed stack:  KOHRA_URL=https://<id>.cloudfront.net npm run test:cloud
-// Two browsers play one round through CloudFront, API Gateway, Lambda, DynamoDB
-// and Verified Permissions, then a navigator tries to forge the driver's result.
+// Runs only against a deployed stack:  KOHRA_URL=https://<site> npm run test:cloud
+// Two browsers play one round through API Gateway, Lambda, DynamoDB
+// and Cedar, then a navigator tries to forge the driver's result.
 test('a cloud room relays a warning, a result and a refused forgery', async ({ browser, page }) => {
   test.setTimeout(150000)
   const errors: string[] = []
@@ -10,10 +10,15 @@ test('a cloud room relays a warning, a result and a refused forgery', async ({ b
   await page.goto('/')
   await page.getByText('Host a drive').click()
   await expect(page.locator('.code')).toHaveText(/^\d{6}$/)
-  await expect(page.locator('.invite svg')).toBeVisible()
+  await expect(page.locator('.invite').getByRole('img')).toBeVisible()
   const code = await page.locator('.code').innerText()
   const guide = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  await guide.goto('/?room=' + code)
+  const invite = page.locator('.inviteLink a')
+  await expect(invite).toHaveAttribute(
+    'href',
+    process.env.KOHRA_URL!.replace(/\/$/, '') + '/?room=' + code,
+  )
+  await guide.goto((await invite.getAttribute('href'))!)
   await expect(guide.getByText("You're connected")).toBeVisible()
   await expect(page.getByText('Navigator linked')).toBeVisible()
   await guide.getByText('Test “Slow down”').tap()
@@ -40,7 +45,8 @@ test('a cloud room relays a warning, a result and a refused forgery', async ({ b
 
   await guide.getByLabel('Cedar room activity').tap()
   const log = guide.getByRole('dialog')
-  await expect(log).toContainText('Amazon Verified Permissions')
+  await expect(log).toContainText('AWS Lambda')
+  await expect(log).toContainText(/Amazon Verified Permissions|Cedar [0-9]/)
   await expect(log).toContainText('early-warning')
   await expect(log).toContainText('driver-telemetry')
   await guide.getByText('Try to publish the driver’s result').tap()

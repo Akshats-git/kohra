@@ -1,11 +1,25 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >-
-  Kohra, a two-player fog driving game. CloudFront and S3 serve the game, API Gateway
-  WebSockets and Lambda relay each room, DynamoDB holds rooms, Amazon Verified Permissions
-  evaluates the room's Cedar policies and Amazon Bedrock writes an optional debrief line.
+  Kohra, a two-player fog driving game. HTTPS serves the game from private S3, API Gateway
+  WebSockets and Lambda relay each room, DynamoDB holds rooms, Cedar evaluates the room's permissions and Amazon Bedrock writes an optional debrief line.
 
 Parameters:
+  SiteDelivery:
+    Type: String
+    Default: regional
+    AllowedValues: [regional, cloudfront]
+  RoomAuthorization:
+    Type: String
+    Default: cedar
+    AllowedValues: [cedar, verified]
+    Description: Evaluate the same Cedar policies in Lambda or in Amazon Verified Permissions
+  CoachDailyLimit:
+    Type: Number
+    Default: 300
+    MinValue: 0
+    MaxValue: 10000
+    Description: Maximum Bedrock requests per Delhi calendar day across all instances
   CoachModel:
     Type: String
     Default: ''
@@ -15,6 +29,8 @@ Parameters:
       apac.amazon.nova-micro-v1:0. Leave blank for deterministic debriefs only.
 
 Conditions:
+  Edge: !Equals [!Ref SiteDelivery, cloudfront]
+  ManagedPolicies: !Equals [!Ref RoomAuthorization, verified]
   WithModel: !Not [!Equals [!Ref CoachModel, '']]
 
 Globals:
@@ -41,12 +57,14 @@ Resources:
 
   # The same five Cedar statements as server/policies.ts (tests/template.test.ts checks this).
   RoomPolicyStore:
+    Condition: ManagedPolicies
     Type: AWS::VerifiedPermissions::PolicyStore
     Properties:
       Description: Kohra room seats
       ValidationSettings:
         Mode: 'OFF'
   RadioCheckPolicy:
+    Condition: ManagedPolicies
     Type: AWS::VerifiedPermissions::Policy
     Properties:
       PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
@@ -57,6 +75,7 @@ Resources:
             permit(principal, action == Action::"check", resource)
               when { principal == resource.guide && context.phase == "menu" };
   TelemetryPolicy:
+    Condition: ManagedPolicies
     Type: AWS::VerifiedPermissions::Policy
     Properties:
       PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
@@ -67,6 +86,7 @@ Resources:
             permit(principal, action == Action::"state", resource)
               when { principal == resource.driver };
   WarningPolicy:
+    Condition: ManagedPolicies
     Type: AWS::VerifiedPermissions::Policy
     Properties:
       PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
@@ -77,6 +97,7 @@ Resources:
             permit(principal, action == Action::"warning", resource)
               when { principal == resource.guide && context.phase == "drive" && !context.seen };
   ComparePolicy:
+    Condition: ManagedPolicies
     Type: AWS::VerifiedPermissions::Policy
     Properties:
       PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
@@ -88,6 +109,7 @@ Resources:
               when { principal == resource.guide && context.phase == "result" };
 
   PredictionPolicy:
+    Condition: ManagedPolicies
     Type: AWS::VerifiedPermissions::Policy
     Properties:
       PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
@@ -109,21 +131,41 @@ Resources:
       Environment:
         Variables:
           ROOMS_TABLE: !Ref RoomsTable
-          POLICY_STORE_ID: !GetAtt RoomPolicyStore.PolicyStoreId
-          POLICY_NAMES: !Sub >-
-            {"${RadioCheckPolicy.PolicyId}":"radio-check",
-            "${TelemetryPolicy.PolicyId}":"driver-telemetry",
-            "${WarningPolicy.PolicyId}":"early-warning",
-            "${ComparePolicy.PolicyId}":"post-drive-comparison",
-            "${PredictionPolicy.PolicyId}":"blind-prediction"}
-          ALLOWED_ORIGINS: !Sub https://${Site.DomainName}
+          ROOM_AUTHORIZATION: !Ref RoomAuthorization
+          POLICY_STORE_ID: !If [ManagedPolicies, !GetAtt RoomPolicyStore.PolicyStoreId, '']
+          POLICY_NAMES: !If
+            - ManagedPolicies
+            - !Sub >-
+                {"${RadioCheckPolicy.PolicyId}":"radio-check",
+                "${TelemetryPolicy.PolicyId}":"driver-telemetry",
+                "${WarningPolicy.PolicyId}":"early-warning",
+                "${ComparePolicy.PolicyId}":"post-drive-comparison",
+                "${PredictionPolicy.PolicyId}":"blind-prediction"}
+            - '{}'
+          ALLOWED_ORIGINS: !If
+            - Edge
+            - !Sub https://${Site.DomainName}
+            - !Sub https://${ReviewApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref RoomsTable
         - Statement:
             - Effect: Allow
-              Action: verifiedpermissions:IsAuthorized
-              Resource: !GetAtt RoomPolicyStore.Arn
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+              Resource: !GetAtt RoomsTable.Arn
+              Condition:
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ['r#*', 'c#*', 'day#*']
+        - !If
+          - ManagedPolicies
+          - Statement:
+              - Effect: Allow
+                Action: verifiedpermissions:IsAuthorized
+                Resource: !GetAtt RoomPolicyStore.Arn
+          - !Ref AWS::NoValue
+        - Statement:
             - Effect: Allow
               Action: execute-api:ManageConnections
               Resource: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RoomSocket}/live/*
@@ -190,8 +232,12 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 10
-        ThrottlingRateLimit: 4
+        ThrottlingBurstLimit: 80
+        ThrottlingRateLimit: 40
+      RouteSettings:
+        'POST /api/review':
+          ThrottlingBurstLimit: 10
+          ThrottlingRateLimit: 4
   Reviewer:
     Type: AWS::Serverless::Function
     Properties:
@@ -203,6 +249,8 @@ Resources:
       Environment:
         Variables:
           COACH_MODEL: !Ref CoachModel
+          COACH_DAILY_LIMIT: !Ref CoachDailyLimit
+          QUOTA_TABLE: !Ref RoomsTable
       Events:
         Review:
           Type: HttpApi
@@ -214,6 +262,12 @@ Resources:
         - !If
           - WithModel
           - Statement:
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt RoomsTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['coach#*']
               - Effect: Allow
                 Action: bedrock:InvokeModel
                 Resource:
@@ -238,7 +292,41 @@ Resources:
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
+  SiteFiles:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: kohra-files
+      CodeUri: .build/files/
+      MemorySize: 512
+      Timeout: 6
+      Environment:
+        Variables:
+          SITE_BUCKET: !Ref SiteBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${SiteBucket.Arn}/*
+      Events:
+        Home:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ReviewApi
+            Method: GET
+            Path: /
+        Asset:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ReviewApi
+            Method: GET
+            Path: /{proxy+}
+  FileLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${SiteFiles}
+      RetentionInDays: 7
   SiteAccess:
+    Condition: Edge
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
       OriginAccessControlConfig:
@@ -247,6 +335,7 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
   Site:
+    Condition: Edge
     Type: AWS::CloudFront::Distribution
     Properties:
       DistributionConfig:
@@ -281,6 +370,7 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
   SiteBucketPolicy:
+    Condition: Edge
     Type: AWS::S3::BucketPolicy
     Properties:
       Bucket: !Ref SiteBucket
@@ -315,23 +405,31 @@ Resources:
          {"type":"metric","x":0,"y":6,"width":8,"height":6,"properties":{"title":"Debrief Lambda","region":"${AWS::Region}","period":60,"view":"timeSeries","metrics":[
            ["AWS/Lambda","Invocations","FunctionName","${Reviewer}",{"stat":"Sum"}],
            [".","Duration",".",".",{"stat":"p90","yAxis":"right","label":"p90 ms"}]]}},
-         {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"Game files · CloudFront","region":"us-east-1","stat":"Sum","period":300,"view":"timeSeries","metrics":[
-           ["AWS/CloudFront","Requests","DistributionId","${Site}","Region","Global"]]}},
+         {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"HTTPS · API Gateway","region":"${AWS::Region}","stat":"Sum","period":60,"view":"timeSeries","metrics":[
+           ["AWS/ApiGateway","Count","ApiId","${ReviewApi}"],
+           [".","5xx",".","."]]}},
          {"type":"log","x":16,"y":6,"width":8,"height":6,"properties":{"title":"Relay errors","region":"${AWS::Region}","view":"table","query":"SOURCE '/aws/lambda/${Relay}' | fields @timestamp, @message | filter @message like /ERROR|unavailable|failed/ | sort @timestamp desc | limit 20"}}
         ]}
 
 Outputs:
   SiteUrl:
     Description: Public game address
-    Value: !Sub https://${Site.DomainName}
+    Value: !If
+      - Edge
+      - !Sub https://${Site.DomainName}
+      - !Sub https://${ReviewApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
   RoomUrl:
     Description: WebSocket address baked into the build as VITE_ROOM_URL
     Value: !Sub wss://${RoomSocket}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live
   SiteBucketName:
     Value: !Ref SiteBucket
   DistributionId:
+    Condition: Edge
     Value: !Ref Site
+  RoomAuthorization:
+    Value: !Ref RoomAuthorization
   PolicyStoreId:
+    Condition: ManagedPolicies
     Value: !GetAtt RoomPolicyStore.PolicyStoreId
   ReviewArn:
     Value: !GetAtt Reviewer.Arn

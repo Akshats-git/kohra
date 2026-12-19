@@ -3,6 +3,10 @@ import { X } from 'lucide-react'
 import { cloudRoom } from '../net/useRoom'
 import './architecture.css'
 
+const edge = import.meta.env.VITE_SITE_DELIVERY === 'cloudfront'
+const delivery = edge ? 'Amazon CloudFront' : 'API Gateway + Lambda'
+const managed = import.meta.env.VITE_ROOM_AUTHORIZATION === 'verified'
+const policyEngine = managed ? 'Amazon Verified Permissions' : 'Cedar inside Lambda'
 type Box = { x: number; y: number; w?: number; title: string; note: string; tone?: string }
 function Service({ x, y, w = 230, title, note, tone = '' }: Box) {
   return (
@@ -49,7 +53,7 @@ export function ArchitectureDiagram() {
       viewBox="0 0 1200 650"
       className="architecture"
       role="img"
-      aria-label="Kohra on AWS: CloudFront and S3 serve the game. API Gateway WebSockets deliver room messages to a Lambda relay that stores rooms in DynamoDB and asks Amazon Verified Permissions to evaluate Cedar policies. An HTTP API sends finished drives to a Lambda that checks the physics and asks Amazon Bedrock for one debrief line. CloudWatch collects metrics and logs."
+      aria-label={`${delivery} and S3 serve Kohra. API Gateway WebSockets deliver room messages to a Lambda relay. DynamoDB stores rooms and standings. ${policyEngine} evaluates the room policies. Lambda checks the physics and can ask Amazon Bedrock for one debrief line. CloudWatch collects metrics and logs.`}
     >
       <defs>
         <marker
@@ -99,8 +103,8 @@ export function ArchitectureDiagram() {
         </text>
       </g>
 
-      <Service x={326} y={110} w={244} title="Amazon CloudFront" note="game files · /api/review" />
-      <Service x={640} y={110} title="Amazon S3" note="private bucket · OAC" />
+      <Service x={326} y={110} w={244} title={delivery} note="HTTPS · game files" />
+      <Service x={640} y={110} title="Amazon S3" note="private game bucket" />
       <Service x={326} y={286} w={244} title="API Gateway" note="WebSocket · rooms" tone="amber" />
       <Service x={640} y={286} title="AWS Lambda" note="room relay" tone="amber" />
       <Service
@@ -108,14 +112,14 @@ export function ArchitectureDiagram() {
         y={216}
         w={224}
         title="Amazon DynamoDB"
-        note="rooms · TTL · guards"
+        note="rooms · scores · TTL"
         tone="amber"
       />
       <Service
         x={950}
         y={340}
         w={224}
-        title="Verified Permissions"
+        title={managed ? 'Verified Permissions' : 'Cedar in Lambda'}
         note="5 Cedar policies"
         tone="teal"
       />
@@ -138,7 +142,7 @@ export function ArchitectureDiagram() {
       />
 
       <Flow d="M266 232C296 232 296 149 322 149" label="HTTPS" at={[270, 128]} />
-      <Flow d="M570 149H636" label="OAC" at={[588, 139]} />
+      <Flow d="M570 149H636" label={edge ? 'OAC' : 'GetObject'} at={[576, 139]} />
       <Flow d="M266 325H322" tone="amber" />
       <Flow d="M322 343H270" tone="amber" />
       <Flow d="M570 325H636" label="$default" at={[574, 314]} tone="amber" />
@@ -157,7 +161,7 @@ export function ArchitectureDiagram() {
       <g className="svc watch" transform="translate(326 578)">
         <rect width="848" height="46" rx="12" />
         <text x="18" y="29" className="svcNote">
-          AMAZON CLOUDWATCH · live dashboard · metrics · 7-day logs for both functions
+          AMAZON CLOUDWATCH · live dashboard · metrics · 7-day Lambda logs
         </text>
       </g>
     </svg>
@@ -181,8 +185,8 @@ export function BuiltOnAws({ close }: { close: () => void }) {
       <h2>Built on AWS</h2>
       <p>
         {cloudRoom
-          ? 'API Gateway sends room messages to Lambda. The relay asks Amazon Verified Permissions to check each player’s role against the Cedar policies.'
-          : 'This game runs locally. The relay checks each player’s role with Cedar from AWS. The diagram shows how the optional cloud deployment uses those same policies.'}{' '}
+          ? `API Gateway sends room messages to Lambda. ${policyEngine} checks each player’s role. DynamoDB keeps the daily standings.`
+          : 'This game runs locally. The relay checks each player’s role with Cedar from AWS. The AWS stack runs Cedar in Lambda or uses Amazon Verified Permissions.'}{' '}
         The simulation calculates the numbers. Bedrock can phrase the debrief.
       </p>
       <div className="archScroll">
@@ -190,7 +194,7 @@ export function BuiltOnAws({ close }: { close: () => void }) {
       </div>
       <p className="caption session">
         {cloudRoom
-          ? `This session · rooms on AWS Lambda in ${region ?? 'the cloud'} · policies in Verified Permissions`
+          ? `This session · rooms on AWS Lambda in ${region ?? 'the cloud'} · ${policyEngine}`
           : 'This session · local relay · same Cedar policies in the WebAssembly engine'}
       </p>
     </dialog>

@@ -115,7 +115,9 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
     await save(driver, leg + '-ticket')
     await save(guide, leg + '-ticket-mobile')
     if (leg === 2) {
-      await expect(driver.locator('.routePlace')).toContainText('First finish today')
+      await expect(driver.locator('.routePlace')).toContainText(
+        process.env.KOHRA_URL ? /First finish today|#1 of/ : 'First finish today',
+      )
       await expect(guide.locator('.routePlace')).toContainText('Best 12/12')
       await expect(driver.locator('.tripNext .main')).toContainText('Replay DL44')
       const cards = await Promise.all(

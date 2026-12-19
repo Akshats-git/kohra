@@ -1,3 +1,4 @@
+import { CoachQuota } from '../server/cloud/coachQuota'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CreateTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb'
@@ -28,6 +29,17 @@ if (!endpoint) {
     )
   })
   scenarios('dynamodb', () => new DynamoStore(table, client))
+  test('dynamodb: concurrent reviewers share one daily model quota across instances', async () => {
+    const now = Date.parse('2026-12-19T23:59:59+05:30')
+    const requests = await Promise.all(
+      Array.from({ length: 15 }, () => new CoachQuota(table, 3, client).take(now)),
+    )
+    assert.equal(requests.filter(Boolean).length, 3)
+    const next = new CoachQuota(table, 3, client)
+    assert.equal(await next.take(now), false)
+    assert.equal(await next.take(now + 1000), true)
+    assert.equal(await new CoachQuota(table, 0, client).take(now + 1000), false)
+  })
   test('dynamodb: the decision log stays short and one practice call is allowed', async () => {
     const store = new DynamoStore(table, client)
     const code = String(100000 + Math.floor(Math.random() * 899999))

@@ -5,8 +5,8 @@
 // Options: --profile kohra · --region ap-south-1 · --stack kohra
 //          --model apac.amazon.nova-micro-v1:0 (or --model none to skip Bedrock)
 //
-// Creates billable resources: CloudFront, S3, API Gateway, Lambda, DynamoDB,
-// Verified Permissions, CloudWatch and (optionally) Bedrock calls.
+// Options: --delivery regional|cloudfront · --authorization cedar|verified
+// Creates billable resources including S3, API Gateway, Lambda, DynamoDB and CloudWatch.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -14,13 +14,19 @@ import { parseArgs } from 'node:util'
 const { values: args } = parseArgs({
   options: {
     account: { type: 'string' },
+    delivery: { type: 'string', default: 'regional' },
+    authorization: { type: 'string', default: 'cedar' },
     profile: { type: 'string', default: process.env.KOHRA_PROFILE ?? 'kohra' },
     region: { type: 'string', default: process.env.KOHRA_REGION ?? 'ap-south-1' },
     stack: { type: 'string', default: 'kohra' },
     model: { type: 'string', default: 'apac.amazon.nova-micro-v1:0' },
   },
 })
-const { profile, region, stack } = args
+const { profile, region, stack, authorization, delivery } = args
+if (!['regional', 'cloudfront'].includes(delivery))
+  throw new Error('Choose regional or cloudfront for --delivery')
+if (!['cedar', 'verified'].includes(authorization))
+  throw new Error('Choose cedar or verified for --authorization')
 const model = args.model === 'none' ? '' : args.model
 const aws = (...a) =>
   execFileSync('aws', [...a, '--profile', profile, '--region', region], {
@@ -42,7 +48,7 @@ if (!args.account || args.account !== account) {
 }
 console.log(`Account ${account} · ${region} · stack ${stack} · model ${model || 'none'}`)
 
-step('Bundling the relay and reviewer Lambdas')
+step('Bundling game files, relay and reviewer Lambdas')
 run('npm', ['run', 'build:lambdas'])
 
 step('Packaging')
@@ -92,7 +98,7 @@ aws(
   '.build/packaged.yaml',
 )
 
-step('Deploying the stack (a new CloudFront distribution takes several minutes)')
+step('Deploying the stack with ' + delivery + ' delivery')
 run('aws', [
   'cloudformation',
   'deploy',
@@ -105,6 +111,8 @@ run('aws', [
   'CAPABILITY_AUTO_EXPAND',
   '--parameter-overrides',
   `CoachModel=${model}`,
+  `SiteDelivery=${delivery}`,
+  `RoomAuthorization=${authorization}`,
   '--no-fail-on-empty-changeset',
   '--tags',
   'project=kohra',
@@ -115,13 +123,26 @@ run('aws', [
 ])
 const outputs = Object.fromEntries(
   JSON.parse(
-    aws('cloudformation', 'describe-stacks', '--stack-name', stack, '--query', 'Stacks[0].Outputs'),
+    aws(
+      'cloudformation',
+      'describe-stacks',
+      '--stack-name',
+      stack,
+      '--query',
+      'Stacks[0].Outputs',
+      '--output',
+      'json',
+    ),
   ).map((o) => [o.OutputKey, o.OutputValue]),
 )
 writeFileSync('.build/outputs.json', JSON.stringify(outputs, null, 2))
 
 step('Building the game for ' + outputs.SiteUrl)
-run('npm', ['run', 'build'], { VITE_ROOM_URL: outputs.RoomUrl })
+run('npm', ['run', 'build'], {
+  VITE_SITE_DELIVERY: delivery,
+  VITE_ROOM_URL: outputs.RoomUrl,
+  VITE_ROOM_AUTHORIZATION: outputs.RoomAuthorization,
+})
 
 step('Uploading to S3')
 const bucket = 's3://' + outputs.SiteBucketName
@@ -130,7 +151,6 @@ aws(
   'sync',
   'dist/assets',
   bucket + '/assets',
-  '--delete',
   '--cache-control',
   'public,max-age=31536000,immutable',
 )
@@ -148,15 +168,16 @@ aws(
   'public,max-age=300',
 )
 aws('s3', 'cp', 'dist/index.html', bucket + '/index.html', '--cache-control', 'no-cache')
-aws(
-  'cloudfront',
-  'create-invalidation',
-  '--distribution-id',
-  outputs.DistributionId,
-  '--paths',
-  '/index.html',
-  '/',
-)
+if (outputs.DistributionId)
+  aws(
+    'cloudfront',
+    'create-invalidation',
+    '--distribution-id',
+    outputs.DistributionId,
+    '--paths',
+    '/index.html',
+    '/',
+  )
 
 console.log(`
 \x1b[32mKohra is live\x1b[0m

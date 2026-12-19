@@ -1,3 +1,4 @@
+import { localCedar } from '../permissions.ts'
 import {
   ApiGatewayManagementApiClient,
   DeleteConnectionCommand,
@@ -16,10 +17,16 @@ type SocketEvent = {
 }
 
 const store = new DynamoStore(process.env.ROOMS_TABLE!)
-const cedar = new VerifiedPermissions(
-  process.env.POLICY_STORE_ID!,
-  JSON.parse(process.env.POLICY_NAMES || '{}'),
-)
+const cedar =
+  process.env.ROOM_AUTHORIZATION === 'cedar'
+    ? {
+        authorize: localCedar.authorize,
+        engine: { name: localCedar.engine.name, where: 'AWS Lambda · ' + process.env.AWS_REGION },
+      }
+    : new VerifiedPermissions(
+        process.env.POLICY_STORE_ID!,
+        JSON.parse(process.env.POLICY_NAMES || '{}'),
+      )
 const origins = (process.env.ALLOWED_ORIGINS ?? '').split(',').filter(Boolean)
 const gateways = new Map<string, Gateway>()
 

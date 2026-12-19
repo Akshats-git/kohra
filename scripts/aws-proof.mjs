@@ -67,16 +67,31 @@ say(
   `aws cloudformation describe-stacks --stack-name ${args.stack}`,
   `${stack.StackStatus} · ${resources.length} resources · ${args.region}`,
 )
-const policies = aws(
-  'verifiedpermissions',
-  'list-policies',
-  '--policy-store-id',
-  outputs.PolicyStoreId,
-).policies.map((p) => p.definition.static.description)
-say(
-  'aws verifiedpermissions list-policies --policy-store-id ' + outputs.PolicyStoreId,
-  policies.sort().join(' · '),
-)
+if (outputs.PolicyStoreId) {
+  const policies = aws(
+    'verifiedpermissions',
+    'list-policies',
+    '--policy-store-id',
+    outputs.PolicyStoreId,
+  ).policies.map((p) => p.definition.static.description)
+  say(
+    'aws verifiedpermissions list-policies --policy-store-id ' + outputs.PolicyStoreId,
+    policies.sort().join(' · '),
+  )
+} else {
+  const engine = aws(
+    'lambda',
+    'get-function-configuration',
+    '--function-name',
+    'kohra-relay',
+    '--query',
+    'Environment.Variables.ROOM_AUTHORIZATION',
+  )
+  say(
+    'aws lambda get-function-configuration --function-name kohra-relay --query Environment.Variables.ROOM_AUTHORIZATION',
+    engine,
+  )
+}
 const relay = metric('AWS/Lambda', 'Invocations', [['FunctionName', 'kohra-relay']])
 const p90 = metric('AWS/Lambda', 'Duration', [['FunctionName', 'kohra-relay']], 'p90')
 say(

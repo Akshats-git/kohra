@@ -1,11 +1,11 @@
 import { defineConfig } from '@playwright/test'
 
-// Set KOHRA_URL to the CloudFront address to run tests/browser/cloud.spec.ts
+// Set KOHRA_URL to the HTTPS game address to exercise Classic and Road trip
 // against a deployed stack instead of a local preview.
 const cloud = process.env.KOHRA_URL
 export default defineConfig({
   testDir: './tests/browser',
-  testMatch: cloud ? /cloud\.spec\.ts/ : /(drive|trip)\.spec\.ts/,
+  testMatch: cloud ? /(cloud|trip)\.spec\.ts/ : /(drive|trip)\.spec\.ts/,
   workers: 1,
   timeout: 100000,
   expect: { timeout: 12000 },

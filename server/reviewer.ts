@@ -1,3 +1,4 @@
+import { CoachQuota } from './cloud/coachQuota.ts'
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime'
 import { checkLine, debriefFacts, inspect, lessons, type Review } from '../src/game/review'
 import type { Encounter } from '../src/game/drive'
@@ -50,6 +51,7 @@ Rules:
 - Reply with JSON only: {"lesson": "<one of the choices>", "line": "<your sentence>"}`
 
 async function ask({ choices, lesson }: Facts, event: Encounter) {
+  if (!(await quota.take())) return undefined
   const facts = { ...debriefFacts(event), lessonFocus: lessons[lesson], choices }
   const result = await runtime.send(
     new ConverseCommand({
@@ -63,18 +65,10 @@ async function ask({ choices, lesson }: Facts, event: Encounter) {
   return result.output?.message?.content?.[0]?.text
 }
 
-// Each warm container may ask the model a bounded number of times per hour.
-// The HTTP API also throttles requests, so a flood can't run up the bill.
-let window = 0,
-  used = 0
-function allowance() {
-  const hour = Math.floor(Date.now() / 3600000)
-  if (hour !== window) {
-    window = hour
-    used = 0
-  }
-  return used++ < Number(process.env.COACH_HOURLY_LIMIT || 400)
-}
+const quota = new CoachQuota(
+  process.env.QUOTA_TABLE ?? '',
+  Number(process.env.COACH_DAILY_LIMIT ?? 300),
+)
 
 type HttpEvent = {
   requestContext: { http: { method: string } }
@@ -89,7 +83,7 @@ const reply = (statusCode: number, body: object) => ({
 
 /** Invoked directly by the local server, or through API Gateway behind CloudFront at /api/review. */
 export async function handler(event: Encounter | HttpEvent) {
-  const coach = process.env.COACH_MODEL && allowance() ? ask : undefined
+  const coach = process.env.COACH_MODEL ? ask : undefined
   if (!('requestContext' in event)) return review(event, coach)
   if (event.requestContext.http.method !== 'POST') return reply(405, {})
   let run: Encounter
