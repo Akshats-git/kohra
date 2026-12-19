@@ -127,8 +127,12 @@ export function Game() {
   }, [needsScene, scene])
   useEffect(() => {
     if (room.role !== 'driver' || phase === 'menu') return
-    const send = () =>
-      room.send(snapshot(drive.current, state.current, callSummary(drive.current, radio.current)))
+    // A timer can fire after move() updates the ref but before React cleans
+    // up this effect. Only the effect for the new phase may publish it.
+    const send = () => {
+      if (phase !== state.current) return
+      room.send(snapshot(drive.current, phase, callSummary(drive.current, radio.current)))
+    }
     send()
     if (phase !== 'drive') return
     const interval = setInterval(send, 200)
@@ -140,7 +144,9 @@ export function Game() {
     setHeld(neutral())
   }
   function move(next: Phase) {
-    release()
+    // A key or pedal already down at the end of the countdown stays down.
+    // Every other transition (including pause or lost focus) releases inputs.
+    if (!(state.current === 'ready' && next === 'drive')) release()
     state.current = next
     setPhase(next)
     if (next !== 'drive') motor.roll(0)
@@ -164,7 +170,7 @@ export function Game() {
     move('menu')
   }
   function action(key: keyof Controls, source: string, down: boolean) {
-    if (state.current !== 'drive' || drive.current.done) return
+    if ((state.current !== 'drive' && state.current !== 'ready') || drive.current.done) return
     if (key === 'brake' && down) drive.current.commitBrake()
     if (down) active.current.set(source, key)
     else active.current.delete(source)
@@ -254,11 +260,11 @@ export function Game() {
     }
     const press = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && !e.repeat) {
-        if (state.current === 'drive') suspend()
+        if (state.current === 'drive' || state.current === 'ready') suspend()
         else if (state.current === 'pause') move('drive')
         else setHelp(false)
       }
-      if (state.current === 'drive' && keys[e.code]) {
+      if ((state.current === 'drive' || state.current === 'ready') && keys[e.code]) {
         e.preventDefault()
         if (!e.repeat) action(keys[e.code], e.code, true)
       }
@@ -471,6 +477,7 @@ export function Game() {
           pair={pair}
           call={callSummary(drive.current, radio.current)}
           event={drive.current.sight}
+          variant={drive.current.variant}
           previous={drive.current.previous?.event ?? null}
           retry={() => start('retry')}
           again={() => start('new')}

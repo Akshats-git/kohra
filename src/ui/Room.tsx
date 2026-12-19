@@ -291,7 +291,16 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
     if (room.send(w)) setSent(w)
   }
   if (s?.result)
-    return <Replay room={room} event={s.result} previous={s.previous} call={s.call} exit={exit} />
+    return (
+      <Replay
+        variant={s.variant ?? 0}
+        room={room}
+        event={s.result}
+        previous={s.previous}
+        call={s.call}
+        exit={exit}
+      />
+    )
   const right = (s?.dir ?? 1) > 0
   const locked = !!sent || s?.phase !== 'drive' || s.seen
   const short = !!s && !s.seen && previewStop(s.speed, s.limit).margin < 0

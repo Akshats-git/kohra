@@ -47,6 +47,20 @@ test('a cloud room relays a warning, a result and a refused forgery', async ({ b
   await expect(log.locator('.decision.denied')).toContainText('Navigator tried to publish a result')
   await expect(page.locator('.auditButton.refused')).toBeVisible()
 
+  await guide.getByLabel('Close activity').tap()
+  await guide.getByRole('button', { name: 'Stop or hit?' }).tap()
+  await guide.getByRole('button', { name: 'Hit', exact: true }).tap()
+  await page.getByRole('button', { name: 'Your turn' }).click()
+  await expect(page.locator('.prediction')).toContainText('Navigator has chosen')
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(guide.locator('.lockedPicks')).toContainText('DriverStop')
+  await expect(page.locator('.lockedPicks')).toContainText('NavigatorHit')
+  await page.getByLabel('Close prediction').click()
+  await guide.getByLabel('Close prediction').tap()
+  await guide.getByLabel('Cedar room activity').tap()
+  await expect(log).toContainText('blind-prediction')
+  await guide.getByLabel('Close activity').tap()
+
   const review = await page.evaluate(async () => {
     const r = await fetch('/api/review', {
       method: 'POST',

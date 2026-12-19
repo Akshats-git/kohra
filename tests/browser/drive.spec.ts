@@ -40,6 +40,13 @@ test('solo keyboard, pause, stop, replay and retry', async ({ page }) => {
   await page.keyboard.down('Space')
   await expect(page.getByText('Stopped in time')).toBeVisible()
   await page.keyboard.up('Space')
+  await page.getByRole('button', { name: 'Stop or hit?' }).click()
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.locator('.guessDetails strong')).toBeVisible()
+  await page.getByLabel('Replay prediction').click()
+  await expect(page.locator('.guessDetails strong')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.prediction')).toBeHidden()
   await page.getByLabel(/What if ·/).fill('95')
   await expect(page.locator('.alt .bad')).toBeVisible()
   await page.getByLabel('Replay both').click()
@@ -66,6 +73,19 @@ test('co-op host, code and link join, navigator control and shared crash', async
   page,
 }) => {
   test.setTimeout(170000)
+  const resultsSent: number[] = []
+  const receipts: number[] = []
+  page.on('websocket', (socket) => {
+    if (!socket.url().endsWith('/room')) return
+    socket.on('framesent', ({ payload }) => {
+      const msg = JSON.parse(String(payload))
+      if (msg.type === 'state' && msg.data.phase === 'result') resultsSent.push(msg.seq)
+    })
+    socket.on('framereceived', ({ payload }) => {
+      const msg = JSON.parse(String(payload))
+      if (msg.type === 'prediction') receipts.push(msg.seq)
+    })
+  })
   const requests: unknown[] = []
   page.on('request', (request) => {
     if (request.url().endsWith('/api/review')) requests.push(request.postDataJSON())
@@ -173,6 +193,31 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await third.getByLabel('Close activity').click()
   await page.getByLabel('Back to debrief').click()
   await expect(page.locator('.auditButton.refused')).toBeVisible()
+  // Both devices use the same challenge. A locked pick is hidden from the
+  // opposite seat until that player makes an independent choice.
+  await third.getByRole('button', { name: 'Stop or hit?' }).click()
+  await expect(third.locator('.prediction')).toContainText('hypothetical one-second delay')
+  await expect(third.getByRole('button', { name: 'Hit', exact: true })).toBeInViewport({ ratio: 1 })
+  await third.getByRole('button', { name: 'Hit', exact: true }).click()
+  await expect.poll(() => receipts.length).toBe(1)
+  expect(resultsSent).toEqual(receipts)
+  await expect(page.getByRole('button', { name: 'Your turn' })).toBeVisible()
+  await page.getByRole('button', { name: 'Your turn' }).click()
+  await expect(page.locator('.lockedPicks')).toHaveCount(0)
+  await expect(page.locator('.prediction')).toContainText('Navigator has chosen')
+  expect(await page.locator('.guessNumbers').textContent()).toBe(
+    await third.locator('.guessNumbers').textContent(),
+  )
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.locator('.lockedPicks')).toContainText('NavigatorHit')
+  await expect(third.locator('.lockedPicks')).toContainText('DriverStop')
+  for (const player of [page, third]) {
+    await expect(player.locator('.guessDetails strong')).toBeVisible()
+    await player.getByLabel('Close prediction').click()
+  }
+  expect(await page.locator('.guessDetails strong').textContent()).toEqual(
+    await third.locator('.guessDetails strong').textContent(),
+  )
   expect(requests).toEqual([{ speed: 70 / 3.6, visibility: 40, reaction: null }])
   await page.getByRole('button', { name: /Second chance/ }).click()
   await expect(third.getByText('Second chance')).toBeVisible()
@@ -188,6 +233,7 @@ test('co-op host, code and link join, navigator control and shared crash', async
       'aria-pressed',
       'true',
     )
+    await expect(player.getByRole('button', { name: 'Stop or hit?' })).toBeVisible()
     await expect(player.locator('.brakeTimes')).toContainText('No brake')
     await expect(player.locator('.radioLog')).toHaveCount(0)
     await expect(player.locator('.alt .bad')).toContainText('Impact at 70 km/h')
@@ -204,6 +250,7 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await expect(page.locator('.other .filmTitle')).toContainText('No brake')
   await page.getByLabel('Back to debrief').click()
   await expect(page.locator('.alt .bad')).toHaveText('Impact at 70 km/h')
+  expect(resultsSent).toHaveLength(2)
   expect(requests).toHaveLength(2)
   expect(Object.keys(requests[1] as object).sort()).toEqual(['reaction', 'speed', 'visibility'])
   await page.getByLabel('Main menu').click()
@@ -241,7 +288,13 @@ test('driver can mute, rotate and release overlapping brake inputs', async ({ br
   await page.goto('/')
   await page.getByLabel('Enable sound').tap()
   await page.getByText('Drive solo').tap()
+  await expect(page.locator('.count')).toBeVisible()
+  await page.keyboard.down('Space')
+  await expect(page.locator('.brake')).toHaveClass(/held/)
   await expect(page.locator('.notice')).toBeVisible()
+  await expect(page.locator('.speed span')).toHaveText(/^6[0-8]$/)
+  await page.keyboard.up('Space')
+  await expect(page.locator('.brake')).not.toHaveClass(/held/)
   await page.getByLabel('Mute').tap()
   await expect(page.getByLabel('Enable sound')).toBeVisible()
   await page.keyboard.down('Space')

@@ -11,13 +11,14 @@ import {
   Sparkles,
   Download,
 } from 'lucide-react'
-import type { Callout } from '../net/protocol'
+import type { Callout, Guess } from '../net/protocol'
 import { brakeLabel, comparisonSpeed } from '../game/comparison'
 import { stopping, toKmh, type Encounter } from '../game/drive'
 import { checkedReview, inspect, lessons, type Review } from '../game/review'
 import { RoomActivity } from './RoomActivity'
 import { SplitReplay, type Pair } from './SplitReplay'
 import type { Room } from '../net/useRoom'
+import { Prediction } from './Prediction'
 import { driveCard } from './driveCard'
 import './replay.css'
 
@@ -95,16 +96,19 @@ function Lane({
 function Comparison({
   event,
   previous,
+  variant,
   call,
   room,
   pair,
 }: {
   event: Encounter
   previous: Encounter | null
+  variant: number
   call: Callout | null
   room: Room
   pair?: Pair
 }) {
+  const [solo, setSolo] = useState<Guess | null>(null)
   const [film, setFilm] = useState(false)
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
@@ -310,32 +314,47 @@ function Comparison({
           </div>
         </>
       )}
-      {pair ? (
-        <button
-          className="viewPair"
-          onClick={() => {
-            setFilm(true)
-            replay()
-          }}
-        >
-          <Columns2 size={17} />
-          Watch in 3D
-        </button>
-      ) : (
-        <button
-          className="viewPair"
-          disabled={sending}
-          onClick={() => {
-            setSent(false)
-            setSending(
-              room.send(recorded ? { mode: 'previous' } : { mode: 'speed', speed, hypothesis }),
-            )
-          }}
-        >
-          <Send size={16} />
-          {sending ? (sent ? 'Playing on driver’s screen' : 'Sending…') : 'Play on driver’s screen'}
-        </button>
-      )}
+      <div className="compareActions">
+        {pair ? (
+          <button
+            className="viewPair"
+            onClick={() => {
+              setFilm(true)
+              replay()
+            }}
+          >
+            <Columns2 size={17} />
+            Watch in 3D
+          </button>
+        ) : (
+          <button
+            className="viewPair"
+            disabled={sending}
+            onClick={() => {
+              setSent(false)
+              setSending(
+                room.send(recorded ? { mode: 'previous' } : { mode: 'speed', speed, hypothesis }),
+              )
+            }}
+          >
+            <Send size={16} />
+            {sending
+              ? sent
+                ? 'Playing on driver’s screen'
+                : 'Sending…'
+              : 'Play on driver’s screen'}
+          </button>
+        )}
+        <Prediction
+          event={event}
+          previous={previous}
+          variant={variant}
+          call={call}
+          room={room}
+          solo={solo}
+          setSolo={setSolo}
+        />
+      </div>
     </div>
   )
 }
@@ -343,6 +362,7 @@ function Comparison({
 export function Replay({
   event,
   previous,
+  variant,
   again,
   retry,
   exit,
@@ -352,6 +372,7 @@ export function Replay({
 }: {
   event: Encounter
   previous: Encounter | null
+  variant: number
   again?: () => void
   retry?: () => void
   exit: () => void
@@ -453,7 +474,14 @@ export function Replay({
             </div>
           )}
         </div>
-        <Comparison event={event} previous={previous} call={call} room={room} pair={pair} />
+        <Comparison
+          variant={variant}
+          event={event}
+          previous={previous}
+          call={call}
+          room={room}
+          pair={pair}
+        />
         <div className="tip" aria-live="polite">
           <label>
             {coach.source === 'local'

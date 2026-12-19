@@ -1,0 +1,209 @@
+.compareActions {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+.compareActions .viewPair {
+  margin-top: 0;
+  height: 44px;
+  line-height: 1.15;
+}
+.predictOpen {
+  color: #ffcd73;
+  border: 1px solid #f6bc5c66;
+  background: #ffb44512;
+  border-radius: 9px;
+  font-size: 14px;
+  gap: 6px;
+}
+.predictOpen:hover,
+.predictOpen.invited {
+  color: #271909;
+  background: var(--amber);
+}
+.prediction {
+  width: min(500px, calc(100vw - 20px));
+  max-width: none;
+  max-height: calc(100dvh - 20px);
+  color: #f2f2ea;
+  text-align: left;
+  overscroll-behavior: contain;
+}
+.prediction::backdrop {
+  background: #030911c9;
+  backdrop-filter: blur(8px);
+}
+.prediction h2 {
+  margin: 6px 0 8px;
+  font-size: clamp(34px, 5.8vh, 48px);
+  display: block;
+}
+.prediction p {
+  font-size: 14px;
+  margin: 0;
+  color: #c2d4df;
+  line-height: 1.5;
+}
+.guessNumbers,
+.lockedPicks {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  margin: 22px 0 14px;
+}
+.guessNumbers span,
+.lockedPicks span {
+  color: #aabfce;
+  font: 500 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.guessNumbers b,
+.lockedPicks b {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font: 700 28px var(--head);
+  text-transform: none;
+  margin-top: 2px;
+}
+.guessNumbers span:first-child b {
+  color: #ffcb6c;
+}
+.strip svg {
+  display: block;
+  width: 100%;
+  border: 1px solid #91bece42;
+  border-radius: 12px;
+}
+.guessDetails {
+  display: grid;
+  align-content: center;
+  min-height: 100px;
+  padding: 12px 0;
+  gap: 6px;
+}
+.guessDetails strong {
+  font: 500 16px var(--mono);
+}
+.pickButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pickButtons button {
+  height: 54px;
+  background: #193a3d;
+  border-color: #6ccec388;
+  color: #a4f5df;
+}
+.pickButtons button:last-child {
+  background: #402723;
+  border-color: #fa967a88;
+  color: #ffb099;
+}
+.pickButtons button:hover {
+  filter: brightness(1.22);
+}
+.lockedPicks {
+  margin: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.lockedPicks b {
+  font-size: 22px;
+}
+.lockedPicks button {
+  grid-column: 3;
+}
+.lockedPicks .lucide-check {
+  color: #8ee3cb;
+}
+.lockedPicks .lucide-x {
+  color: #ff9079;
+}
+@media (max-width: 520px) {
+  .compareActions {
+    margin-top: 10px;
+    gap: 6px;
+    grid-template-columns: 1.3fr 1fr;
+  }
+  .compareActions button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .compareActions .viewPair svg {
+    display: none;
+  }
+  .guessNumbers span,
+  .lockedPicks span {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .guessNumbers b {
+    font-size: 23px;
+  }
+  .prediction label {
+    font-size: 10px;
+    letter-spacing: 0.5px;
+  }
+  .prediction p {
+    font-size: 13px;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .prediction {
+    padding: 12px 20px;
+    width: min(688px, calc(100vw - 18px));
+  }
+  .prediction[open] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 4px 16px;
+  }
+  .prediction > .between {
+    grid-column: 1/-1;
+  }
+  .prediction h2 {
+    grid-row: 2;
+    margin: 0;
+    font-size: 28px;
+  }
+  .prediction > p {
+    grid-row: 3;
+    font-size: 12px;
+  }
+  .prediction .strip {
+    grid-row: 4;
+    grid-column: 1;
+  }
+  .guessNumbers {
+    grid-row: 2;
+    grid-column: 2;
+    margin: 0;
+  }
+  .guessNumbers b {
+    font-size: 18px;
+  }
+  .guessNumbers span {
+    font-size: 9px;
+  }
+  .guessDetails {
+    grid-column: 2;
+    grid-row: 3;
+    min-height: 76px;
+    padding: 4px 0;
+    gap: 2px;
+  }
+  .guessDetails p {
+    font-size: 12px;
+  }
+  .lockedPicks,
+  .pickButtons {
+    grid-column: 2;
+    grid-row: 4;
+  }
+}
