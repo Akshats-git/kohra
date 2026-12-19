@@ -33,6 +33,8 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const seq = useRef(0)
   const keepalive = useRef(0)
   function clearRound() {
+    window.clearTimeout(timer.current)
+    setWarning(null)
     resultSeq.current = null
     setPredictions({ mine: null, other: null })
     setShared(null)

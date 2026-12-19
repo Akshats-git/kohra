@@ -1,0 +1,479 @@
+.modeChoice {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  background: #06121c;
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 12px;
+  margin-top: 14px;
+}
+.modeChoice button {
+  border-radius: 8px;
+  min-height: 42px;
+  font-size: 14px;
+  color: #aec2cd;
+}
+.modeChoice [aria-pressed='true'] {
+  background: #263e4f;
+  color: #ffcf79;
+  box-shadow: 0 2px 6px #050a1233;
+}
+.tripBrief b {
+  color: #f5f4e9;
+}
+
+/* Keep signs above the vanishing point and calls below it. */
+.onTrip .sight {
+  top: calc(clamp(19px, 4vh, 42px) + 44px);
+  left: 4vw;
+  transform: none;
+  font-size: 11px;
+  padding: 0 11px;
+  height: 34px;
+}
+.onTrip .sight span {
+  display: none;
+}
+.onTrip .notice {
+  top: 10%;
+}
+.onTrip .call,
+.stalled {
+  top: 60%;
+  font-size: 22px;
+}
+.lanePicker,
+.laneResult,
+.stalled {
+  position: absolute;
+  top: clamp(14px, 3.7vh, 42px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  box-shadow: 0 12px 25px #01070e44;
+}
+.lanePicker {
+  padding: 10px 13px 12px;
+  width: min(418px, calc(100vw - 288px));
+  background: #07151eed;
+  border: 1px solid #91adb54d;
+  overflow: hidden;
+}
+.lanePicker .between,
+.clue .between,
+.secretSign span,
+.ticketCode,
+.tripTable > div:first-child,
+.stalled {
+  text-transform: uppercase;
+  font: 500 12px/1.4 var(--mono);
+  letter-spacing: 1px;
+}
+.lanePicker .between {
+  color: #f5d199;
+  margin: 0 2px 8px;
+}
+.lanePair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.lanePair button {
+  border: 1px solid #83c0b8;
+  border-radius: 8px;
+  background: linear-gradient(#106459, #0c4846);
+  height: clamp(50px, 7.5vh, 72px);
+  font: 700 23px var(--head);
+  gap: 8px;
+  position: relative;
+}
+.lanePair button[aria-pressed='true'] {
+  border-color: var(--amber);
+  background: linear-gradient(#ffd981, #ffb840);
+  color: #152331;
+}
+.lanePair kbd {
+  font: 500 14px var(--mono);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+}
+.lanePair .routeIcon {
+  width: 29px;
+  height: 29px;
+}
+.lockMeter {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  height: 4px;
+}
+.lockMeter span {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+}
+.laneResult {
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 700 23px var(--head);
+  background: #6a2924;
+  color: #ffd7b0;
+  white-space: nowrap;
+}
+.laneResult.win {
+  background: #124d46;
+  color: #a0ffdc;
+}
+.stalled {
+  top: 52%;
+  padding: 8px 12px;
+  white-space: nowrap;
+  background: #0c1b28;
+}
+.clue {
+  --accent: #8ce6d3;
+  --tint: #103b39;
+  background: linear-gradient(130deg, var(--tint), #0a1a24);
+  padding: 18px;
+  border-radius: 18px;
+  text-align: left;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.clue.avoid {
+  --accent: #ffab8c;
+  --tint: #572320;
+}
+.secretSign,
+.passedSign {
+  min-height: clamp(103px, 19dvh, 162px);
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+}
+.secretSign .routeIcon {
+  width: clamp(48px, 16vw, 72px);
+  aspect-ratio: 1;
+}
+.secretSign strong,
+.passedSign strong {
+  display: block;
+  font: 700 clamp(32px, 10vw, 48px)/1.08 var(--head);
+  color: #faf6e8;
+  text-transform: uppercase;
+}
+.secretSign span {
+  display: block;
+  margin-bottom: 4px;
+}
+.clue .minor {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-size: 16px;
+  background: #07151d99;
+  margin: 0;
+  height: 52px;
+}
+.passedSign {
+  flex-direction: column;
+  min-height: clamp(155px, calc(19dvh + 52px), 214px);
+  text-align: center;
+  gap: 9px;
+  font-size: 14px;
+}
+.passedSign svg {
+  width: 34px;
+  height: 34px;
+}
+.tripPhone .pings {
+  display: flex;
+}
+.tripPhone .pings button {
+  width: 100%;
+  font-size: 17px;
+}
+.tripShade {
+  background: #030e18bc;
+}
+.ticket.panel {
+  width: min(100%, 480px);
+  background:
+    radial-gradient(at 105% 0, #2b4553, transparent 46%),
+    linear-gradient(155deg, #172e39, #0b161f 80%);
+  padding: clamp(17px, 3.6vh, 30px);
+}
+.ticket label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ticketCode {
+  color: #b1c4d3;
+  letter-spacing: 0.5px;
+}
+.tripTitle {
+  margin: 14px 0;
+}
+.tripTitle h2 {
+  margin: 0;
+  font-size: clamp(35px, min(9.8vw, 7dvh), 54px);
+}
+.tripTitle strong {
+  font: 700 48px/1 var(--head);
+  color: var(--amber);
+  white-space: nowrap;
+}
+.tripTitle small {
+  color: #c2cfd4;
+  font-size: 24px;
+}
+.tripStop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  gap: 5px;
+  background: #0818239c;
+  border-radius: 9px;
+  padding: 11px 14px;
+}
+.tripStop b {
+  color: #89e6c9;
+}
+.tripStop.impact b {
+  color: #ff9a79;
+}
+.tripTable {
+  padding: 13px 0 9px;
+  border-bottom: 1px dashed #7799ac66;
+}
+.tripTable > div {
+  display: grid;
+  grid-template-columns: 1.48fr repeat(3, 1fr) 0.6fr;
+  text-align: center;
+  align-items: center;
+  min-height: clamp(36px, 5dvh, 48px);
+  font: 500 14px var(--mono);
+  color: #99aebc;
+}
+.tripTable > div:first-child {
+  font-size: 11px;
+  min-height: 30px;
+}
+.tripTable > div + div {
+  border-top: 1px solid #96b5c424;
+}
+.tripTable > div > :first-child {
+  text-align: left;
+}
+.tripTable > div > :last-child {
+  text-align: right;
+}
+.tripTable b {
+  font:
+    700 16px 'Manrope Variable',
+    sans-serif;
+  color: inherit;
+}
+.tripTable .stamped {
+  color: #f6f1e8;
+}
+.stamped b:last-child {
+  color: var(--amber);
+}
+.stamped svg {
+  width: 20px;
+  vertical-align: middle;
+  color: #84e9c8;
+}
+.stamped svg[aria-label='Wrong'] {
+  color: #ff9374;
+}
+.swap {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  padding: 17px 0 7px;
+}
+.swap svg {
+  color: #8ce6d3;
+  flex: none;
+}
+.swap p {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ticket .caption {
+  margin-top: 14px;
+  text-align: center;
+}
+.ticket .textbutton {
+  margin-top: 9px;
+}
+@media (max-width: 740px) {
+  .onTrip .brand {
+    font-size: 0;
+  }
+  .onTrip .actions {
+    flex-direction: column-reverse;
+  }
+  .onTrip .sight {
+    left: 10px;
+    padding: 0 5px;
+    font-size: 10px;
+    top: 75px;
+  }
+  .onTrip .sight svg {
+    display: none;
+  }
+  .lanePicker {
+    width: calc(100vw - 132px);
+    padding: 8px;
+  }
+  .lanePair {
+    gap: 5px;
+  }
+  .lanePair kbd {
+    display: none;
+  }
+  .lanePair button {
+    font-size: 20px;
+    gap: 6px;
+  }
+  .lanePair .routeIcon {
+    width: 23px;
+    height: 23px;
+  }
+  .lanePicker .between {
+    font-size: 10px;
+    letter-spacing: 0.25px;
+  }
+  .onTrip .notice {
+    top: 24%;
+    max-width: 83vw;
+  }
+  .laneResult {
+    font-size: 19px;
+  }
+}
+@media (max-width: 520px) and (orientation: portrait) {
+  .onTrip .brand {
+    font-size: 22px;
+  }
+  .onTrip .actions {
+    flex-direction: row;
+  }
+  .onTrip .sight {
+    top: 23px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    padding: 0 11px;
+  }
+  .lanePicker,
+  .laneResult {
+    top: 71px;
+    width: calc(100vw - 32px);
+    justify-content: center;
+  }
+  .lanePicker .between {
+    font-size: 11px;
+  }
+  .onTrip .call {
+    top: 51%;
+  }
+  .ticket label,
+  .ticketCode {
+    font-size: 10px;
+    letter-spacing: 0.2px;
+  }
+  .tripStop {
+    font-size: 12px;
+    padding: 10px;
+  }
+  .tripTitle strong {
+    font-size: 39px;
+  }
+  .tripTable > div:first-child {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+}
+@media (max-height: 650px) {
+  .tripPhone section {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .clue {
+    padding: 12px;
+  }
+  .tripPhone .reading b {
+    font-size: 25px;
+  }
+  .ticket.panel {
+    padding: 16px;
+  }
+  .tripTitle {
+    margin: 8px 0;
+  }
+  .tripTable {
+    padding: 8px 0;
+  }
+  .swap {
+    padding: 10px 0 0;
+  }
+  .ticket .main,
+  .modeChoice button {
+    min-height: 36px;
+    max-height: 45px;
+  }
+  .ticket .textbutton {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .lanePicker {
+    top: 8px;
+    padding: 6px;
+  }
+  .lanePair button {
+    height: 39px;
+  }
+  .lanePicker .between {
+    font-size: 10px;
+    margin-bottom: 5px;
+  }
+  .onTrip .call {
+    top: 54%;
+    font-size: 17px;
+    padding: 4px 13px;
+  }
+  .tripPhone .guidance {
+    grid-template-columns: 1fr 1fr;
+    width: min(760px, 100%);
+  }
+  .tripPhone .clue {
+    grid-column: 1;
+    grid-row: 2/6;
+  }
+  .tripPhone .reading {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .tripPhone .pings button {
+    height: 44px;
+  }
+  .tripPhone .forecast,
+  .tripPhone .pings,
+  .tripPhone .caption {
+    grid-column: 2;
+  }
+  .secretSign strong {
+    font-size: 32px;
+  }
+}

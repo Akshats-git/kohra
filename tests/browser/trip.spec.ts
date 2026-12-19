@@ -1,0 +1,119 @@
+import { test, expect, type Page } from '@playwright/test'
+
+test('two players call signs, change lanes, swap seats and rematch', async ({
+  page: driver,
+  browser,
+}) => {
+  test.setTimeout(210000)
+  const guide = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true })
+  const errors: string[] = []
+  for (const p of [driver, guide]) {
+    p.on('pageerror', (e) => errors.push(e.message))
+    p.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text())
+    })
+  }
+  const save = async (p: Page, name: string) => {
+    if (process.env.KOHRA_STILLS)
+      await p.screenshot({ path: '.build/trip-' + name + '.jpg', quality: 95 })
+  }
+  const step = async (n: number) => {
+    for (let j = 0; j < n; j++) await driver.clock.fastForward(100)
+  }
+  await driver.clock.install({ time: new Date('2026-12-19T20:00:00+05:30') })
+  await driver.clock.pauseAt(new Date('2026-12-19T20:00:01+05:30'))
+  await driver.goto('/')
+  await driver.getByText('Host a drive').click()
+  const code = await driver.locator('.code').innerText()
+  await guide.goto('/?room=' + code)
+  await expect(guide.getByText("You're connected")).toBeVisible()
+  await driver.getByRole('button', { name: /Road trip/ }).click()
+  await save(driver, 'lobby')
+  await driver.getByText('Start road trip').click()
+  const screens = [
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+    { width: 390, height: 844 },
+  ]
+  for (let leg = 0; leg < 3; leg++) {
+    await expect(guide.locator('.secretSign')).toBeVisible()
+    await driver.clock.fastForward(3000)
+    await step(3)
+    if (leg === 0) {
+      await driver.keyboard.press('Escape')
+      await expect(guide.getByText('Paused by driver')).toBeVisible()
+      await driver.getByText('Resume').click()
+      for (const size of screens) {
+        await guide.setViewportSize(size)
+        await save(guide, 'phone' + size.width)
+        await expect(guide.getByText('Slow down', { exact: true })).toBeInViewport()
+        await driver.setViewportSize(size)
+        await step(1)
+        await save(driver, 'car' + size.width)
+      }
+      await guide.setViewportSize({ width: 360, height: 720 })
+      await driver.setViewportSize({ width: 912, height: 720 })
+    }
+    for (let gate = 0; gate < 2; gate++) {
+      await expect(guide.locator('.clue .between')).toContainText('Gate ' + (gate + 1))
+      const call = await guide.locator('.secretSign strong').innerText()
+      const [instruction, name] = call.split(' ')
+      const choices = driver.locator('.lanePair button')
+      await expect(choices).toHaveCount(2)
+      const take = instruction.toLowerCase() === 'take'
+      const left =
+        (await choices.first().innerText()).toLowerCase().includes(name.toLowerCase()) === take
+      if (!gate) {
+        await guide.locator('.clue button').tap()
+        await expect(driver.locator('.call')).toHaveText(new RegExp(call, 'i'))
+        await driver.keyboard.press(left ? 'a' : 'd')
+      } else {
+        await choices.nth(left ? 0 : 1).click()
+      }
+      await expect(choices.nth(left ? 0 : 1)).toHaveAttribute('aria-pressed', 'true')
+      await step(9)
+      await save(driver, leg + '-gate' + gate)
+      await save(guide, leg + '-clue' + gate)
+      for (let j = 0; j < 55 && (await driver.locator('.lanePicker').isVisible()); j++)
+        await step(1)
+      await expect(driver.locator('.laneResult')).toContainText('Correct +1')
+      await save(driver, leg + '-win' + gate)
+      if (!gate) {
+        await step(24)
+      }
+    }
+    await driver.keyboard.down('Space')
+    await step(12)
+    await driver.keyboard.up('Space')
+    await save(guide, leg + '-fog')
+    for (let j = 0; j < 165 && !(await driver.getByText('Brake now').isVisible()); j++)
+      await step(1)
+    await expect(driver.getByText('Brake now')).toBeVisible()
+    await step(6)
+    await driver.keyboard.press('Space')
+    await step(15)
+    await save(driver, leg + '-hazard')
+    await step(25)
+    await expect(driver.locator('.ticket')).toBeVisible()
+    await expect(guide.locator('.ticket')).toBeVisible()
+    await expect(guide.locator('.tripTable')).toHaveText(
+      (await driver.locator('.tripTable').textContent())!,
+    )
+    await expect(driver.locator('.tripTitle strong')).toHaveText((leg + 1) * 4 + '/12')
+    await save(driver, leg + '-ticket')
+    await save(guide, leg + '-ticket-mobile')
+    await driver.locator('.ticket .main').click()
+  }
+  await expect(driver.getByText('Leg 1 · Murthal')).toBeVisible()
+  await expect(guide.locator('.secretSign')).toBeVisible()
+  await guide.getByRole('button', { name: 'Leave room' }).tap()
+  await expect(driver.getByText(/Reconnect the phone/)).toBeVisible()
+  await expect(driver.getByText('Resume')).toBeDisabled()
+  await guide.goto('/?room=' + code)
+  await expect(guide.getByText('Paused by driver')).toBeVisible()
+  await driver.getByText('Resume').click()
+  await step(2)
+  await expect(guide.locator('.clue button')).toBeEnabled()
+  expect(errors).toEqual([])
+  await guide.close()
+})

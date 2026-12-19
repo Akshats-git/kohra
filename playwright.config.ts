@@ -5,7 +5,7 @@ import { defineConfig } from '@playwright/test'
 const cloud = process.env.KOHRA_URL
 export default defineConfig({
   testDir: './tests/browser',
-  testMatch: cloud ? /cloud\.spec\.ts/ : /drive\.spec\.ts/,
+  testMatch: cloud ? /cloud\.spec\.ts/ : /(drive|trip)\.spec\.ts/,
   workers: 1,
   timeout: 100000,
   expect: { timeout: 12000 },

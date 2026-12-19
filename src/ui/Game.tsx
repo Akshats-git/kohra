@@ -1,3 +1,5 @@
+import { Trip, gateAt, stops, toLock, type Lane } from '../game/trip'
+import { LanePicker, TripBoard } from './Trip'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -24,7 +26,14 @@ import { Replay } from './Replay'
 import { BrakeGuide, Lobby, Navigator } from './Room'
 import { BuiltOnAws } from './Architecture'
 import { useRoom } from '../net/useRoom'
-import { snapshot, receivedCall, callSummary, type ReceivedCall, type Phase } from '../net/protocol'
+import {
+  snapshot,
+  validWarning,
+  receivedCall,
+  callSummary,
+  type ReceivedCall,
+  type Phase,
+} from '../net/protocol'
 
 const motor = new Motor()
 const keys: Record<string, keyof Controls> = {
@@ -44,8 +53,8 @@ function read(d: Drive) {
     visibility: Math.round(d.visibility),
     sight: !!d.sight,
     braking: d.braking,
-    edge: Math.abs(d.lateral) > 1.05,
-    metres: Math.round(d.metres),
+    edge: d.edge,
+    metres: Math.floor(d.metres),
     done: d.done,
     hit: d.done && !!d.sight && stopping(d.sight).hit,
     gap: d.remaining.toFixed(1),
@@ -92,7 +101,8 @@ export function Game() {
   const room = useRoom((text) => {
     const d = drive.current
     if (state.current !== 'drive' || d.sight) return false
-    radio.current = receivedCall(d, radio.current, text)
+    if (!validWarning(text, d.trip?.view(d.metres))) return false
+    if (validWarning(text)) radio.current = receivedCall(d, radio.current, text)
     motor.cue(770, 0.3)
     return true
   })
@@ -111,6 +121,8 @@ export function Game() {
   const [error, setError] = useState<'webgl' | 'load' | null>(null)
   const [held, setHeld] = useState(neutral)
   const readyAt = useRef(0)
+  const linked = useRef(false)
+  linked.current = room.ready
   useEffect(() => {
     if (invite) {
       history.replaceState({}, '', location.pathname)
@@ -151,12 +163,25 @@ export function Game() {
     setPhase(next)
     if (next !== 'drive') motor.roll(0)
   }
-  function start(mode: 'first' | 'new' | 'retry' = 'first') {
+  useEffect(() => {
+    if (
+      drive.current.trip &&
+      !room.ready &&
+      (state.current === 'drive' || state.current === 'ready') &&
+      !drive.current.done
+    )
+      move('pause')
+  }, [room.ready])
+  function start(mode: 'first' | 'new' | 'retry' | Trip = 'first') {
     setModal(null)
     radio.current = null
     room.clearRound()
     drive.current =
-      mode === 'retry' ? drive.current.retry() : new Drive(mode === 'new' ? nextRoad() : undefined)
+      mode instanceof Trip
+        ? new Drive(mode.road, mode)
+        : mode === 'retry'
+          ? drive.current.retry()
+          : new Drive(mode === 'new' ? nextRoad() : undefined)
     setHud(read(drive.current))
     readyAt.current = performance.now()
     setCount(3)
@@ -169,8 +194,16 @@ export function Game() {
     drive.current = new Drive()
     move('menu')
   }
+  function selectLane(lane: Lane) {
+    const d = drive.current
+    if (state.current === 'drive' && d.trip?.choose(d.metres, lane)) {
+      motor.cue(520, 0.09)
+      setHud(read(d))
+    }
+  }
   function action(key: keyof Controls, source: string, down: boolean) {
     if ((state.current !== 'drive' && state.current !== 'ready') || drive.current.done) return
+    if (down && (key === 'left' || key === 'right')) selectLane(key === 'left' ? 0 : 1)
     if (key === 'brake' && down) drive.current.commitBrake()
     if (down) active.current.set(source, key)
     else active.current.delete(source)
@@ -222,7 +255,13 @@ export function Game() {
       }
       if (p === 'drive' && !d.done) {
         const seen = !!d.sight
+        const before = d.metres
         d.advance(delta, input.current)
+        if (d.trip) {
+          const i = gateAt(before)
+          if (i >= 0 && toLock(i, before) > 0 && toLock(i, d.metres) <= 0)
+            motor.cue(d.trip.marks[i] === 1 ? 910 : 215, 0.25)
+        }
         if (!seen && d.sight) motor.cue(185, 0.35)
         if (now - lastHUD >= 50 || seen !== !!d.sight || d.done) {
           setHud(read(d))
@@ -230,7 +269,7 @@ export function Game() {
           motor.roll(
             d.done ? 0 : d.speed,
             braking,
-            Math.abs(d.lateral) > 1.05,
+            d.edge,
             !d.sight && !braking && input.current.gas,
             d.sight ? undefined : d,
           )
@@ -261,7 +300,7 @@ export function Game() {
     const press = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && !e.repeat) {
         if (state.current === 'drive' || state.current === 'ready') suspend()
-        else if (state.current === 'pause') move('drive')
+        else if (state.current === 'pause' && (!drive.current.trip || linked.current)) move('drive')
         else setHelp(false)
       }
       if ((state.current === 'drive' || state.current === 'ready') && keys[e.code]) {
@@ -285,6 +324,9 @@ export function Game() {
       window.removeEventListener('blur', suspend)
     }
   }, [needsScene, scene])
+  const d = drive.current
+  const trip = d.trip
+  const picking = !!trip && gateAt(hud.metres) >= 0
   const volume = (
     <button
       className="icon"
@@ -320,7 +362,9 @@ export function Game() {
             </div>
             <h1>KOHRA</h1>
             <h3>One drives. One guides.</h3>
-            <p>Drive through Delhi’s winter fog. A friend guides you by phone.</p>
+            <p>
+              Drive through Delhi’s winter fog. Team up by phone for a road trip or a quick drive.
+            </p>
             <div className="choices">
               <button
                 className="main"
@@ -359,10 +403,18 @@ export function Game() {
       {guest ? (
         <Navigator room={room} exit={exit} />
       ) : (
-        modal && <Lobby join={modal === 'join'} room={room} exit={exit} start={() => start()} />
+        modal && (
+          <Lobby
+            join={modal === 'join'}
+            room={room}
+            exit={exit}
+            start={() => start()}
+            trip={() => start(new Trip())}
+          />
+        )
       )}
       {(phase === 'drive' || phase === 'ready') && (
-        <div className={'cockpit' + (hud.done ? ' finished' : '')}>
+        <div className={'cockpit' + (trip ? ' onTrip' : '') + (hud.done ? ' finished' : '')}>
           <div className="glass" aria-hidden="true" />
           <div className="dashShell" aria-hidden="true" />
           <header>
@@ -383,27 +435,43 @@ export function Game() {
             <CloudFog size={20} />
             {hud.visibility} m <span>visibility</span>
           </div>
-          {room.code && (
+          {room.code && (!trip || !room.ready) && (
             <span className="paired">
               <Radio size={15} /> {room.ready ? 'Linked' : 'Rejoin'} · {room.code}
             </span>
           )}
-          {phase === 'drive' && radio.current && room.warning && !hud.sight && (
-            <div className="call" role="status">
-              <Radio size={16} /> {room.warning}
-            </div>
-          )}
+          {phase === 'drive' &&
+            room.warning &&
+            validWarning(room.warning, trip?.view(hud.metres)) &&
+            !hud.sight && (
+              <div className="call" role="status">
+                <Radio size={16} /> {room.warning}
+              </div>
+            )}
           {room.error && <span className="paired">Offline · Driving solo</span>}
           {phase === 'ready' ? (
             <div className="count">
               <h2>{count}</h2>
-              <b>{drive.current.previous ? 'Second chance' : 'Two fog banks ahead'}</b>
+              <b>
+                {trip
+                  ? `Leg ${trip.leg + 1} · ${stops[trip.leg]}`
+                  : drive.current.previous
+                    ? 'Second chance'
+                    : 'Two fog banks ahead'}
+              </b>
               <span>
-                {drive.current.previous
-                  ? 'Same road · Same fog · Try a new approach'
-                  : 'Brake when the truck appears.'}
+                {trip
+                  ? 'Listen for two signs · Tap or use A / D'
+                  : drive.current.previous
+                    ? 'Same road · Same fog · Try a new approach'
+                    : 'Brake when the truck appears.'}
               </span>
             </div>
+          ) : picking && trip ? (
+            <>
+              <LanePicker trip={trip} metres={hud.metres} select={selectLane} />
+              {hud.speed === 0 && <div className="stalled">Accelerate to continue</div>}
+            </>
           ) : (
             <div className="notice" role="status">
               {hud.done ? (
@@ -416,6 +484,8 @@ export function Game() {
                 <strong>{hud.braking ? 'Braking' : 'Brake now'}</strong>
               ) : hud.speed === 0 ? (
                 'Accelerate to continue'
+              ) : trip ? (
+                'Watch for an obstacle · Be ready to brake'
               ) : hud.edge ? (
                 'Return to your lane'
               ) : hud.metres < fog.entry ? (
@@ -455,23 +525,46 @@ export function Game() {
       {phase === 'pause' && (
         <div className="shade">
           <section className="panel">
-            <label>NH 44 · Towards Delhi</label>
+            <label>{trip ? `Road trip · ${stops[trip.leg]}` : 'NH 44 · Towards Delhi'}</label>
             <h2>Paused</h2>
-            <button className="main full" onClick={() => move('drive')}>
+            {trip && !room.ready && (
+              <p>
+                {room.code
+                  ? `Reconnect the phone using room ${room.code}.`
+                  : 'Connection lost. Return to the menu to host a new room.'}
+              </p>
+            )}
+            <button
+              className="main full"
+              disabled={!!trip && !room.ready}
+              onClick={() => move('drive')}
+            >
               <Play size={17} />
               Resume
             </button>
-            <button className="minor full" onClick={() => start('new')}>
-              <RotateCcw size={17} />
-              Restart
-            </button>
+            {!trip && (
+              <button className="minor full" onClick={() => start('new')}>
+                <RotateCcw size={17} />
+                Restart
+              </button>
+            )}
             <button className="textbutton" onClick={exit}>
               Main menu
             </button>
           </section>
         </div>
       )}
-      {phase === 'result' && drive.current.sight && (
+      {phase === 'result' && trip && d.sight && (
+        <TripBoard
+          trip={trip.view(d.metres, d.sight)}
+          event={d.sight}
+          code={room.code}
+          linked={room.ready}
+          exit={exit}
+          advance={() => start(trip.next(d.sight!))}
+        />
+      )}
+      {phase === 'result' && !trip && drive.current.sight && (
         <Replay
           room={room}
           pair={pair}

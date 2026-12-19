@@ -1,3 +1,4 @@
+import { TripBoard, TripBrief, TripClue } from './Trip'
 import { useState, useEffect } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -44,13 +45,16 @@ export function Lobby({
   room,
   exit,
   start,
+  trip,
   join,
 }: {
   room: Room
   exit: () => void
   start: () => void
+  trip: () => void
   join: boolean
 }) {
+  const [roadTrip, setTrip] = useState(false)
   const [pin, setPin] = useState('')
   const url = new URL(location.href)
   if (room.address && ['localhost', '127.0.0.1'].includes(url.hostname)) url.hostname = room.address
@@ -100,12 +104,26 @@ export function Lobby({
               {room.checked ? 'Practice call received' : 'Radio connected'}
               {room.checked ? <strong>Slow down</strong> : <span>{room.code}</span>}
             </div>
-            <BrakeGuide />
-            <p className="brakeHint">
-              Brake with <kbd>Space</kbd> or the on-screen pedal.
-            </p>
-            <button className="main full" onClick={start}>
-              Start drive <ArrowRight size={18} />
+            <div className="modeChoice" role="group" aria-label="Choose game">
+              <button aria-pressed={!roadTrip} onClick={() => setTrip(false)}>
+                Classic
+              </button>
+              <button aria-pressed={roadTrip} onClick={() => setTrip(true)}>
+                Road trip · 3 legs
+              </button>
+            </div>
+            {roadTrip ? (
+              <TripBrief />
+            ) : (
+              <>
+                <BrakeGuide />
+                <p className="brakeHint">
+                  Brake with <kbd>Space</kbd> or the on-screen pedal.
+                </p>
+              </>
+            )}
+            <button className="main full" onClick={roadTrip ? trip : start}>
+              {roadTrip ? 'Start road trip' : 'Start drive'} <ArrowRight size={18} />
             </button>
           </div>
         ) : room.code ? (
@@ -290,6 +308,10 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
   function alertDriver(w: Warning) {
     if (room.send(w)) setSent(w)
   }
+  if (s?.result && s.trip)
+    return (
+      <TripBoard trip={s.trip} event={s.result} exit={exit} code={room.code} linked={room.ready} />
+    )
   if (s?.result)
     return (
       <Replay
@@ -305,7 +327,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
   const locked = !!sent || s?.phase !== 'drive' || s.seen
   const short = !!s && !s.seen && previewStop(s.speed, s.limit).margin < 0
   return (
-    <div className="navigator">
+    <div className={'navigator' + (s?.trip ? ' tripPhone' : '')}>
       <section className={s ? 'guidance' : ''}>
         <div className="between">
           <button className="icon" aria-label="Leave room" onClick={exit}>
@@ -359,27 +381,48 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
                 <b>{s.visibility} m</b>
               </div>
             </div>
-            <Route info={s} />
+            {s.trip ? (
+              <TripClue
+                trip={s.trip}
+                metres={s.metres}
+                phase={s.phase}
+                seen={s.seen}
+                locked={locked}
+                send={alertDriver}
+                sent={sent}
+              />
+            ) : (
+              <Route info={s} />
+            )}
             {s.seen ? (
               <div className="forecast">
                 <label>Driver in control</label>
-                <p>Watch for the braking replay.</p>
+                <p>{s.trip ? 'Watch for the team score.' : 'Watch for the braking replay.'}</p>
               </div>
             ) : (
               <Forecast key={s.metres < fog.update ? 1 : 2} info={s} />
             )}
             <div className="pings">
-              <button
-                className="minor"
-                disabled={locked || s.metres >= 205}
-                onClick={() => alertDriver(right ? 'Bend right' : 'Bend left')}
-              >
-                {right ? <CornerDownRight /> : <CornerDownLeft />}Bend {right ? 'right' : 'left'}
-              </button>
-              <button className="minor" disabled={locked} onClick={() => alertDriver('Fog ahead')}>
-                <CloudFog />
-                Fog ahead
-              </button>
+              {!s.trip && (
+                <>
+                  <button
+                    className="minor"
+                    disabled={locked || s.metres >= 205}
+                    onClick={() => alertDriver(right ? 'Bend right' : 'Bend left')}
+                  >
+                    {right ? <CornerDownRight /> : <CornerDownLeft />}Bend{' '}
+                    {right ? 'right' : 'left'}
+                  </button>
+                  <button
+                    className="minor"
+                    disabled={locked}
+                    onClick={() => alertDriver('Fog ahead')}
+                  >
+                    <CloudFog />
+                    Fog ahead
+                  </button>
+                </>
+              )}
               <button
                 className={'main' + (short ? '' : ' standbyBrake')}
                 disabled={locked}
@@ -392,17 +435,21 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
             <div className="caption" role="status">
               {s.seen
                 ? 'Warnings closed'
-                : sent
-                  ? 'Sent · ' + sent
-                  : locked
-                    ? 'Waiting for driver'
-                    : s.call
-                      ? 'Key call · ' + s.call.text + ' · ' + s.call.speed + ' km/h'
-                      : s.metres < fog.update
-                        ? 'Watch for the next forecast'
-                        : short
-                          ? 'More road needed to stop'
-                          : 'Tap to warn the driver'}
+                : s.phase === 'pause'
+                  ? 'Paused by driver'
+                  : sent
+                    ? 'Sent · ' + sent
+                    : locked
+                      ? 'Waiting for driver'
+                      : s.trip?.clue
+                        ? 'Call the sign or use the radio'
+                        : s.call
+                          ? 'Key call · ' + s.call.text + ' · ' + s.call.speed + ' km/h'
+                          : s.metres < fog.update
+                            ? 'Watch for the next forecast'
+                            : short
+                              ? 'More road needed to stop'
+                              : 'Tap to warn the driver'}
             </div>
           </>
         )}
