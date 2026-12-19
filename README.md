@@ -1,70 +1,91 @@
 # Kohra
 
-One drives. One guides. On the way back to Delhi, visibility drops and a truck comes into view. Could the same driver have stopped with the same reaction time at a different speed?
+**One drives. One guides.** A two-player browser game about the hardest second of a winter drive: the moment a stopped truck appears out of the fog.
 
 ![Kohra's night highway and game menu](docs/night-drive.jpg)
 
-In our [two-player demo](docs/demo.md) the car approaches at 70 km/h and hits the truck at **47 km/h**. The players choose **Second chance**. This time the navigator calls **Slow down** and the driver slows to about 50 km/h before seeing the truck. The car stops **7.1 m clear**. Both runs use the same road and a scripted one-second brake delay.
+## Why fog
+
+Fog and mist were behind **34,262 road crashes and 14,583 deaths in India in 2022**, about 40 lives a day, and the toll rose from 13,372 the year before ([MoRTH, *Road Accidents in India 2022*, via PTI](https://deccanherald.com/india/fog-ahead-experts-say-refrain-from-speeding-use-blinkers-be-attentive-2834194)). In fog, the road you can see shrinks faster than the road you need to stop. Stopping distance grows with the square of speed.
+
+Kohra makes that invisible maths felt. The driver steers a 3D highway towards Delhi on a laptop. A friend joins from any phone, sees the fog bank ahead and a live stopping estimate (“17.3 m short”), and can radio a warning before the truck is visible. After the drive, both players replay **the same brake delay at two speeds** and see one car stop and the other crash.
 
 ![Two windshields show the same brake delay at two speeds alongside the navigator's replay controls](docs/split.jpg)
 
+In our demo the first attempt holds 70 km/h and hits the truck at **47 km/h**. On the **Second chance**, the navigator calls *Slow down*. The driver slows to about 50 km/h, brakes after the same 1.00 s, and stops **7.1 m clear**.
+
+## Built on AWS
+
+One CloudFormation template ([template.yaml](template.yaml)) deploys the whole game to Mumbai (`ap-south-1`) with `npm run deploy`.
+
+![Architecture: CloudFront and S3 serve the game; API Gateway WebSockets feed a Lambda relay backed by DynamoDB and Amazon Verified Permissions; an HTTP API feeds a Lambda debrief that calls Amazon Bedrock; CloudWatch watches all of it](docs/architecture.png)
+
+| Service | What it does in Kohra |
+| --- | --- |
+| **Amazon CloudFront + S3** | Serves the game worldwide from a private bucket (origin access control). Routes `/api/review` to the debrief API on the same origin. |
+| **API Gateway (WebSocket)** | Carries every room message: driver telemetry at 5 Hz, the navigator's radio calls and shared replays. Phones join by QR from any network. |
+| **AWS Lambda: relay** | Runs the room logic in [server/relay/core.ts](server/relay/core.ts), the same code the local server uses. |
+| **Amazon DynamoDB** | Holds rooms and seats. Conditional writes enforce one navigator per room, newer-state-only and one practice call. TTL clears old rooms. |
+| **Amazon Verified Permissions** | Stores four Cedar policies and decides every action by seat and phase. A phone that tries to publish the driver's result is **denied**, and both players see the refusal in the room log. |
+| **AWS Lambda: debrief** | Rechecks the drive's three numbers and picks the lesson in code. |
+| **Amazon Bedrock (Nova Micro)** | Writes one co-driver sentence. Any number it quotes must match the computed physics, or the line is dropped. |
+| **Amazon CloudWatch** | A `Kohra` dashboard plus 7-day logs for both functions. |
+
+Open **Built on AWS · See how** on the menu for the same diagram in the game. Policies, request shapes and costs are in [docs/aws.md](docs/aws.md).
+
+### What the cloud is trusted with
+
+- **Seats, not screens.** The relay derives every identity from the socket and every phase from the driver's last accepted state. Messages can't choose a role, a room or a context. Cedar decides, and an unavailable policy store denies.
+- **Physics stays in code.** Stopping distances come from one analytical model ([src/game/drive.ts](src/game/drive.ts)). Bedrock may choose between two applicable lessons and phrase one line, and [checkLine](src/game/review.ts) rejects any number it invents.
+- **No personal data.** The debrief receives speed, visibility and brake delay, nothing else. Rooms hold a random player ID per socket and expire within hours.
+
 ## Play
 
-You'll need Node.js 22.14 or newer and a WebGL 2 browser for the driver. Run `npm ci` once after cloning.
+You'll need Node.js 22.14 or newer and a WebGL 2 browser for the driver. Run `npm ci` once.
 
-- **Solo** — Run `npm run dev`, open the printed address and choose **Drive solo**.
-- **Two devices** — Connect to the same trusted Wi-Fi. Run `npm run play`. Open the printed network address on the driver device and select **Host a drive**. Scan its QR on the other device. This opens the navigator without downloading the 3D engine or starting WebGL. You can also open the network address there and choose **Join room** with the six-digit code. Once the laptop shows **Navigator linked**, try **Test “Slow down”** on the phone. The driver can start immediately. This optional radio check stays out of the drive history.
-- **If the QR fails** — Use the same network URL on both devices. Some campus networks isolate clients. A private hotspot can work better. Switch back to the driver's screen to resume if the game pauses.
-
-The two-device command serves the build on all local interfaces. Stop it with Ctrl+C. Rooms live in memory and close when the driver leaves. Use this relay on a trusted network only. The game runs without AWS sign-in by default.
-
-## Controls
+- **Solo:** `npm run dev`, open the address and choose **Drive solo**.
+- **Two devices on one network:** `npm run play`, choose **Host a drive** and scan the QR with a phone on the same Wi-Fi. The phone never downloads the 3D engine.
+- **Anywhere:** deploy to AWS (below) and share the CloudFront link. The QR then works over mobile data.
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Adjust lane position | A / D or left / right | Hold a chevron |
-| Brake | Space, S or down | Hold Brake |
-| Accelerate | W or up | Hold Gas |
-| Pause and resume | Esc | Pause or Resume |
+| Steer | A / D or ← → | Hold a chevron |
+| Brake | Space, S or ↓ | Hold Brake |
+| Accelerate | W or ↑ | Hold Gas |
+| Pause | Esc | Pause |
 
-Release both pedals to hold your speed. The car follows the bend with light steering assistance. Once the truck appears, one brake press commits to a full stop. The navigator sees the bend and upcoming visibility, and can send warnings before the truck is visible.
+Release both pedals to hold speed. Once the truck appears, one brake press commits to a full stop. The navigator never sees the truck, only the road, the fog and the stopping estimate.
 
-The navigator compares the visibility in the next fog bank with a simulated stop at the displayed speed after a one-second delay. At 70 km/h that stop takes 57.3 m. With only 40 m visible, the navigator sees **17.3 m short**. They can call **Slow down** and see the estimate change as the driver responds. The white tick marks the end of the visible road. The navigator never sees the hidden truck's position.
+## Deploy to AWS
 
-## What the replay means
-
-**Second chance** restarts the same bend, fog and truck position from 70 km/h. **Both drives** compares the latest attempt with the previous one from the instant the truck appeared in each. Each car keeps its own approach speed and brake delay. Only the latest pair is available. **New road** starts a randomized stretch and clears the comparison.
-
-**What if** is available after every drive. The first lane shows the recorded drive. The second starts at the displayed speed when the first warning reached the driver, if that speed changed and is within the slider range. Otherwise it starts 20 km/h faster after a stop or slower after a collision, within the slider limits. Drag **What if** to explore another speed. Pause or scrub the shared clock to see where each car started braking.
-
-Choose **Watch in 3D** on the driver’s screen to compare both windshields. The navigator can set a comparison on their phone and tap **Play on driver’s screen** to start it for the driver. Use the back arrow to return to the chart. In multiplayer, **Cedar** shows which room actions the relay approved this round.
-
-In **What if**, both lanes use the same visibility, recorded brake delay and constant braking of 5 m/s². The model assumes a level road and constant speed during the delay. If you never braked, both cars coast by default. You can try a hypothetical one-second delay on the second car alone. Neither changing the comparison nor scrubbing the replay changes the recorded event sent for review.
-
-The exercise illustrates how much stopping distance changes with speed. This simplified model cannot determine a safe driving speed, test real reflexes or give road advice.
-
-## How it works
-
-- React handles menus and touch controls. Three.js renders the road, procedurally drawn truck, highway signs, fog and lights. Audio uses the Web Audio API. Fonts are bundled locally.
-- The driver's browser runs the simulation at a fixed step. The WebSocket relay sends about five snapshots per second. The passenger can send one of four warnings. Neither device needs a live video stream.
-- The relay uses [AWS open-source Cedar](docs/aws.md) to check who can test the radio, publish a drive, warn the driver or send a comparison. It runs locally for every multiplayer game.
-- The [AWS reviewer](docs/aws.md) is optional. It takes three numeric fields, recalculates the result and can request a coaching choice from Bedrock. Local feedback works even when the service times out. The browser never needs cloud credentials.
-- The current relay and optional reviewer endpoint run in the Node process. Hosting only the static files in `dist/` supports the solo loop but leaves those routes unavailable. There is no public cloud deployment yet.
-
-## Rehearse the demo
-
-Follow the [two-screen walkthrough](docs/demo.md) or read the [Winter Hacks project summary](docs/submission.md). To reproduce the captioned film, install Playwright Chromium and FFmpeg with libx264 and AAC, then run `npm run demo:record` followed by `npm run demo:cut`. The scripts create `work/kohra-demo.mp4` locally with an original instrumental score. They use the real room relay and local Cedar engine. No upload or cloud credentials are needed.
-
-## Verification
+This creates billable resources (mostly free-tier sized: on-demand DynamoDB, Lambda, API Gateway, CloudFront). Sign in, then pass the account you expect so the script refuses any other:
 
 ```sh
-npm test
-npm run build
-npm run build:review
-npx playwright install chromium
-npm run test:browser
+aws login --profile kohra            # or any profile with admin rights for the demo account
+npm run deploy -- --account 123456789012
+KOHRA_URL=https://<id>.cloudfront.net npm run test:cloud
 ```
 
-The Playwright suite launches its own loopback preview on port 4488. It covers solo controls, a stop and retry, two-player pairing, the practice call, a second chance, occupied rooms, a navigator leaving and rejoining, collision replay, hypothetical braking, the navigator starting a 3D replay, Cedar decisions, timeline controls, overlapping inputs, viewport rotation, sound controls and the local reviewer endpoint. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The script bundles both Lambdas, deploys the stack, builds the game with the WebSocket address, uploads it to S3 and invalidates CloudFront. `--model none` skips Bedrock. Cleanup steps are in [docs/aws.md](docs/aws.md#clean-up).
 
-[Build plan](docs/plan.md) · [AWS setup](docs/aws.md) · [Third-party licenses](public/THIRD_PARTY.txt)
+## Verify
+
+```sh
+npm test                    # 40 unit tests: physics, replay, Cedar, relay, reviewer, template
+npm run build
+npm run test:browser        # 4 Playwright journeys against the local relay
+```
+
+The relay scenarios also run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) plays a full round through the deployed stack, including the refused forgery.
+
+## Demo film
+
+`npm run demo:record` drives two real Chromium clients frame by frame, and `npm run demo:cut` adds captions and an original score. Set `KOHRA_URL` to record the deployed stack. Then run `node scripts/aws-proof.mjs` and the cut adds the AWS chapters and real CLI answers. See [docs/demo.md](docs/demo.md).
+
+## Honest limits
+
+This is a simplified game: constant speed during the brake delay, then a constant 5 m/s² on a level road. It shows how stopping distance grows with speed. It can't measure real reflexes or tell anyone what speed is safe.
+
+## Credits
+
+React, Three.js, Vite, ws, Cedar, the AWS SDK for JavaScript, Lucide, qrcode.react, Fontsource, Playwright and FFmpeg. Licences are in [public/THIRD_PARTY.txt](public/THIRD_PARTY.txt). Winter Hacks write-up: [docs/submission.md](docs/submission.md).

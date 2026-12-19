@@ -1,0 +1,142 @@
+.aws {
+  width: min(100% - 24px, 1040px);
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  color: inherit;
+}
+.aws::backdrop {
+  background: #030910c4;
+  backdrop-filter: blur(6px);
+}
+.aws p {
+  max-width: 72ch;
+}
+.aws .session {
+  margin-top: 14px;
+  color: #90e7cf;
+}
+.archScroll {
+  overflow-x: auto;
+  margin-inline: -6px;
+  padding: 4px 6px;
+  overscroll-behavior-x: contain;
+}
+.architecture {
+  display: block;
+  width: 100%;
+  min-width: 660px;
+  height: auto;
+}
+.archBg {
+  fill: #08121a;
+  stroke: #d7e8f224;
+}
+.archTitle {
+  font: italic 800 40px var(--head);
+  letter-spacing: 1.5px;
+  fill: #f4f4ec;
+}
+.archSub,
+.svcNote,
+.flowLabel {
+  font: 500 13px var(--mono);
+  letter-spacing: 0.6px;
+  fill: #9fb6c3;
+}
+.archSub {
+  font-size: 14px;
+  fill: #ffc051;
+  letter-spacing: 1.6px;
+}
+.svc rect,
+.players rect {
+  fill: #0f1e29;
+  stroke: #3a5566;
+  stroke-width: 1.5;
+}
+.svcTitle {
+  font: 700 23px var(--head);
+  letter-spacing: 0.4px;
+  fill: #f4f4ec;
+}
+.svc.amber rect {
+  stroke: #ffc05199;
+}
+.svc.teal rect {
+  stroke: #90e7cfaa;
+  fill: #0d2226;
+}
+.svc.coral rect {
+  stroke: #ff9e7a88;
+}
+.svc.watch rect {
+  stroke-dasharray: 5 6;
+}
+.players rect {
+  fill: #13222e;
+  stroke: #ffc05155;
+}
+.players .divider {
+  stroke: #d7e8f22e;
+}
+.svcNote.dim {
+  fill: #6f8796;
+  font-size: 12px;
+}
+.flow path {
+  fill: none;
+  stroke: #8fa7b5;
+  stroke-width: 2;
+}
+.flow.amber path {
+  stroke: #ffc051;
+}
+.flow.teal path {
+  stroke: #90e7cf;
+}
+.flow.coral path {
+  stroke: #ff9e7a;
+}
+.flowLabel {
+  font-size: 12px;
+  fill: #c9d7de;
+}
+.flow.teal .flowLabel {
+  fill: #90e7cf;
+}
+.footerLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  padding: 6px 0;
+  border-bottom: 1px dashed #ffc05177;
+}
+.footerLink:hover {
+  color: #ffc664;
+}
+.awsLink {
+  margin-top: clamp(16px, 2.6vh, 28px);
+  font: 500 12px/1.4 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+  color: #d2dce0;
+}
+.awsLink svg {
+  color: var(--amber);
+}
+@media (max-height: 520px) {
+  .awsLink {
+    margin-top: 8px;
+    padding-block: 3px;
+  }
+}
+.standby .caption .via {
+  display: block;
+  margin-top: 4px;
+  color: #90e7cf;
+  font-size: 10px;
+}

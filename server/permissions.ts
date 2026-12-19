@@ -3,26 +3,13 @@ import {
   preparsePolicySet,
   statefulIsAuthorized,
 } from '@cedar-policy/cedar-wasm/nodejs'
-import type { Phase } from '../src/net/protocol.ts'
+import { policies, type Action, type AuthContext, type Members } from './policies.ts'
 
 export const cedarVersion = getCedarVersion()
 const policyId = 'kohra-room'
-const parsed = preparsePolicySet(policyId, {
-  staticPolicies: {
-    'radio-check': `permit(principal, action == Action::"check", resource)
-      when { principal == resource.guide && context.phase == "menu" };`,
-    'driver-telemetry': `permit(principal, action == Action::"state", resource)
-      when { principal == resource.driver };`,
-    'early-warning': `permit(principal, action == Action::"warning", resource)
-      when { principal == resource.guide && context.phase == "drive" && !context.seen };`,
-    'post-drive-comparison': `permit(principal, action == Action::"compare", resource)
-      when { principal == resource.guide && context.phase == "result" };`,
-  },
-})
+const parsed = preparsePolicySet(policyId, { staticPolicies: { ...policies } })
 if (parsed.type !== 'success') throw new Error('Invalid room policies')
 
-type Members = { driver: string; guide?: string }
-type Action = 'state' | 'warning' | 'compare' | 'check'
 const player = (id: string) => ({ type: 'Player', id })
 
 // Identities come from the socket that joined the room. Messages cannot assign a
@@ -32,7 +19,7 @@ export function authorize(
   members: Members,
   sender: string,
   action: Action,
-  context: { phase: Phase; seen: boolean },
+  context: AuthContext,
 ) {
   const resource = { type: 'Room', id: code }
   try {
@@ -65,4 +52,9 @@ export function authorize(
     // A policy engine failure must not grant control.
   }
   return null
+}
+
+export const localCedar = {
+  engine: { name: 'Cedar ' + cedarVersion, where: 'Local relay · AWS open source' },
+  authorize: async (...args: Parameters<typeof authorize>) => authorize(...args),
 }

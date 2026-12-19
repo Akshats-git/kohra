@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { previewStop } from '../game/comparison'
 import { centre, firstRoad, heading } from '../game/drive'
-import type { Room } from '../net/useRoom'
+import { cloudRoom, type Room } from '../net/useRoom'
 import { Replay } from './Replay'
 import type { Snapshot, Warning } from '../net/protocol'
 import './briefing.css'
@@ -113,7 +113,9 @@ export function Lobby({
             <p>
               {local
                 ? 'Open this address in a second browser and choose Join room.'
-                : 'Scan on the same Wi-Fi or join using this code.'}
+                : cloudRoom
+                  ? 'Scan with any phone, on any network, or join with this code.'
+                  : 'Scan on the same Wi-Fi or join using this code.'}
             </p>
             {!local && <QRCodeSVG value={url.href} size={154} marginSize={3} />}
             <div className="code">{room.code}</div>
@@ -299,6 +301,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
             </div>
             <div className="caption" role="status">
               Waiting for driver to start
+              {cloudRoom && <span className="via">Linked through AWS API Gateway</span>}
             </div>
           </div>
         ) : (

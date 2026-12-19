@@ -69,10 +69,16 @@ export function validState(s: Snapshot) {
 }
 export type RoomDecision = {
   action: 'state' | 'warning' | 'compare'
+  seat: 'driver' | 'guide'
   phase: Phase
+  /** The determining Cedar policy, or empty when nothing permitted the request. */
   policy: string
+  allowed: boolean
+  /** Time the policy engine took to answer, in milliseconds. */
+  ms: number
 }
-export type Activity = { version: string; decisions: RoomDecision[] }
+/** Which Cedar engine judged the room, and where it ran. */
+export type Activity = { engine: string; where: string; decisions: RoomDecision[] }
 export type SharedReplay =
   { mode: 'speed'; speed: number; hypothesis: boolean } | { mode: 'previous' }
 export function validReplay(

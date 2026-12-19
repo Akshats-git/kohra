@@ -59,7 +59,8 @@ export function reviewRoute(): Connect.NextHandleFunction {
         if (!result.FunctionError && result.Payload) {
           const parsed = JSON.parse(new TextDecoder().decode(result.Payload))
           if (checkedReview(parsed, payload)) {
-            res.end(JSON.stringify({ lesson: parsed.lesson, source: parsed.source }))
+            const { lesson, source, line } = parsed
+            res.end(JSON.stringify({ lesson, source, line }))
             return
           }
         }

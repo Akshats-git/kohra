@@ -4,6 +4,13 @@ test('solo keyboard, pause, stop, replay and retry', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
+  await page.getByText('Built on AWS').click()
+  const stack = page.getByRole('dialog', { name: 'Built on AWS' })
+  await expect(stack).toContainText('Verified Permissions')
+  await expect(stack.getByRole('img')).toHaveAttribute('aria-label', /DynamoDB/)
+  await expect(stack).toContainText('local relay')
+  await stack.getByLabel('Close', { exact: true }).click()
+  await expect(stack).toBeHidden()
   await page.getByText('Drive solo').click()
   await expect(page.locator('.notice')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -120,8 +127,13 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await third.getByLabel('Cedar room activity').click()
   await expect(third.getByRole('dialog')).toContainText('post-drive-comparison')
   await expect(third.getByRole('dialog')).toContainText('early-warning')
+  await third.getByText('Try to publish the driver’s result').click()
+  await expect(third.locator('.decision.denied')).toContainText(
+    'Navigator tried to publish a result',
+  )
   await third.getByLabel('Close activity').click()
   await page.getByLabel('Back to debrief').click()
+  await expect(page.locator('.auditButton.refused')).toBeVisible()
   expect(requests).toEqual([{ speed: 70 / 3.6, visibility: 40, reaction: null }])
   await page.getByRole('button', { name: /Second chance/ }).click()
   await expect(third.getByText('Second chance')).toBeVisible()

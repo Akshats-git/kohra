@@ -1,41 +1,327 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Private, synchronous replay reviewer for Kohra
+Description: >-
+  Kohra, a two-player fog driving game. CloudFront and S3 serve the game, API Gateway
+  WebSockets and Lambda relay each room, DynamoDB holds rooms, Amazon Verified Permissions
+  evaluates the room's Cedar policies and Amazon Bedrock writes an optional debrief line.
+
 Parameters:
   CoachModel:
     Type: String
     Default: ''
-    AllowedPattern: '^$|^amazon[.][a-zA-Z0-9.:-]+$'
-    Description: Optional regional Amazon foundation model ID supporting Converse
+    AllowedPattern: '^$|^((apac|us|eu|global)[.])?amazon[.][a-zA-Z0-9.:-]+$'
+    Description: >-
+      Optional Amazon model or inference profile ID for the Converse API, for example
+      apac.amazon.nova-micro-v1:0. Leave blank for deterministic debriefs only.
+
 Conditions:
   WithModel: !Not [!Equals [!Ref CoachModel, '']]
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures: [arm64]
+    Handler: index.handler
+
 Resources:
+  # ── Rooms ─────────────────────────────────────────────────────────────
+  RoomsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires
+        Enabled: true
+
+  # The same four Cedar statements as server/policies.ts (tests/template.test.ts checks this).
+  RoomPolicyStore:
+    Type: AWS::VerifiedPermissions::PolicyStore
+    Properties:
+      Description: Kohra room seats
+      ValidationSettings:
+        Mode: 'OFF'
+  RadioCheckPolicy:
+    Type: AWS::VerifiedPermissions::Policy
+    Properties:
+      PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
+      Definition:
+        Static:
+          Description: radio-check
+          Statement: |-
+            permit(principal, action == Action::"check", resource)
+              when { principal == resource.guide && context.phase == "menu" };
+  TelemetryPolicy:
+    Type: AWS::VerifiedPermissions::Policy
+    Properties:
+      PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
+      Definition:
+        Static:
+          Description: driver-telemetry
+          Statement: |-
+            permit(principal, action == Action::"state", resource)
+              when { principal == resource.driver };
+  WarningPolicy:
+    Type: AWS::VerifiedPermissions::Policy
+    Properties:
+      PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
+      Definition:
+        Static:
+          Description: early-warning
+          Statement: |-
+            permit(principal, action == Action::"warning", resource)
+              when { principal == resource.guide && context.phase == "drive" && !context.seen };
+  ComparePolicy:
+    Type: AWS::VerifiedPermissions::Policy
+    Properties:
+      PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
+      Definition:
+        Static:
+          Description: post-drive-comparison
+          Statement: |-
+            permit(principal, action == Action::"compare", resource)
+              when { principal == resource.guide && context.phase == "result" };
+
+  Relay:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: kohra-relay
+      Description: Room relay for API Gateway WebSockets
+      CodeUri: .build/relay/
+      MemorySize: 512
+      Timeout: 10
+      Environment:
+        Variables:
+          ROOMS_TABLE: !Ref RoomsTable
+          POLICY_STORE_ID: !GetAtt RoomPolicyStore.PolicyStoreId
+          POLICY_NAMES: !Sub >-
+            {"${RadioCheckPolicy.PolicyId}":"radio-check",
+            "${TelemetryPolicy.PolicyId}":"driver-telemetry",
+            "${WarningPolicy.PolicyId}":"early-warning",
+            "${ComparePolicy.PolicyId}":"post-drive-comparison"}
+          ALLOWED_ORIGINS: !Sub https://${Site.DomainName}
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RoomsTable
+        - Statement:
+            - Effect: Allow
+              Action: verifiedpermissions:IsAuthorized
+              Resource: !GetAtt RoomPolicyStore.Arn
+            - Effect: Allow
+              Action: execute-api:ManageConnections
+              Resource: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RoomSocket}/live/*
+  RelayLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Relay}
+      RetentionInDays: 7
+
+  RoomSocket:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: kohra-rooms
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: $request.body.type
+  RoomIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref RoomSocket
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Relay.Arn}/invocations
+  ConnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref RoomSocket
+      RouteKey: $connect
+      Target: !Sub integrations/${RoomIntegration}
+  DisconnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref RoomSocket
+      RouteKey: $disconnect
+      Target: !Sub integrations/${RoomIntegration}
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref RoomSocket
+      RouteKey: $default
+      Target: !Sub integrations/${RoomIntegration}
+  RoomDeployment:
+    Type: AWS::ApiGatewayV2::Deployment
+    DependsOn: [ConnectRoute, DisconnectRoute, DefaultRoute]
+    Properties:
+      ApiId: !Ref RoomSocket
+  RoomStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref RoomSocket
+      StageName: live
+      DeploymentId: !Ref RoomDeployment
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+  RoomInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Relay
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RoomSocket}/*
+
+  # ── Debrief ───────────────────────────────────────────────────────────
+  ReviewApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 4
   Reviewer:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: kohra-review
-      Runtime: nodejs24.x
-      Architectures: [arm64]
+      Description: Checks a drive and asks Bedrock for one co-driver line
       CodeUri: .build/review/
-      Handler: index.handler
       MemorySize: 256
-      Timeout: 5
+      Timeout: 6
       Environment:
         Variables:
           COACH_MODEL: !Ref CoachModel
+      Events:
+        Review:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ReviewApi
+            Method: POST
+            Path: /api/review
       Policies:
         - !If
           - WithModel
           - Statement:
               - Effect: Allow
                 Action: bedrock:InvokeModel
-                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${CoachModel}
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.*
+                  - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${CoachModel}
           - !Ref AWS::NoValue
   ReviewLog:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /aws/lambda/${Reviewer}
       RetentionInDays: 7
+
+  # ── Game files ────────────────────────────────────────────────────────
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+  SiteAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${AWS::StackName}-site
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Site:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Kohra
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_200
+        DefaultRootObject: index.html
+        Origins:
+          - Id: files
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteAccess.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+          - Id: review
+            DomainName: !Sub ${ReviewApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        DefaultCacheBehavior:
+          TargetOriginId: files
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # Managed-SecurityHeadersPolicy
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: review
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${SiteBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Site}
+
+  # ── Operations ────────────────────────────────────────────────────────
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: Kohra
+      DashboardBody: !Sub |
+        {"start":"-PT3H","widgets":[
+         {"type":"metric","x":0,"y":0,"width":8,"height":6,"properties":{"title":"Room sockets · API Gateway","region":"${AWS::Region}","stat":"Sum","period":60,"view":"timeSeries","metrics":[
+           ["AWS/ApiGateway","ConnectCount","ApiId","${RoomSocket}",{"label":"Players connected"}],
+           [".","MessageCount",".",".",{"label":"Room messages"}]]}},
+         {"type":"metric","x":8,"y":0,"width":8,"height":6,"properties":{"title":"Relay Lambda","region":"${AWS::Region}","period":60,"view":"timeSeries","metrics":[
+           ["AWS/Lambda","Invocations","FunctionName","${Relay}",{"stat":"Sum"}],
+           [".","Duration",".",".",{"stat":"p90","yAxis":"right","label":"p90 ms"}],
+           [".","Errors",".",".",{"stat":"Sum"}]]}},
+         {"type":"metric","x":16,"y":0,"width":8,"height":6,"properties":{"title":"Rooms table · DynamoDB","region":"${AWS::Region}","stat":"Sum","period":60,"view":"timeSeries","metrics":[
+           ["AWS/DynamoDB","ConsumedWriteCapacityUnits","TableName","${RoomsTable}"],
+           [".","ConsumedReadCapacityUnits",".","."]]}},
+         {"type":"metric","x":0,"y":6,"width":8,"height":6,"properties":{"title":"Debrief Lambda","region":"${AWS::Region}","period":60,"view":"timeSeries","metrics":[
+           ["AWS/Lambda","Invocations","FunctionName","${Reviewer}",{"stat":"Sum"}],
+           [".","Duration",".",".",{"stat":"p90","yAxis":"right","label":"p90 ms"}]]}},
+         {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"Game files · CloudFront","region":"us-east-1","stat":"Sum","period":300,"view":"timeSeries","metrics":[
+           ["AWS/CloudFront","Requests","DistributionId","${Site}","Region","Global"]]}},
+         {"type":"log","x":16,"y":6,"width":8,"height":6,"properties":{"title":"Relay errors","region":"${AWS::Region}","view":"table","query":"SOURCE '/aws/lambda/${Relay}' | fields @timestamp, @message | filter @message like /ERROR|unavailable|failed/ | sort @timestamp desc | limit 20"}}
+        ]}
+
 Outputs:
+  SiteUrl:
+    Description: Public game address
+    Value: !Sub https://${Site.DomainName}
+  RoomUrl:
+    Description: WebSocket address baked into the build as VITE_ROOM_URL
+    Value: !Sub wss://${RoomSocket}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live
+  SiteBucketName:
+    Value: !Ref SiteBucket
+  DistributionId:
+    Value: !Ref Site
+  PolicyStoreId:
+    Value: !GetAtt RoomPolicyStore.PolicyStoreId
   ReviewArn:
     Value: !GetAtt Reviewer.Arn
+  DashboardUrl:
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/Kohra

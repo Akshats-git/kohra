@@ -2,15 +2,22 @@
 // Cedar dialog as the evidence throughout. No cloud or external media calls.
 import { chromium } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { score } from './score.mjs'
 
 const video = 'work/kohra-rehearsal.mp4'
 const dir = '.build/film'
 mkdirSync(dir, { recursive: true })
-const { fps, lobby, firstSight, crash, retry, finished, sawTruck } = JSON.parse(
+const { fps, lobby, firstSight, crash, retry, finished, sawTruck, cloud, line } = JSON.parse(
   readFileSync('work/timing.json', 'utf8'),
 )
+// A recording of the deployed stack gets the AWS chapters and, when present,
+// the real CLI answers saved by scripts/aws-proof.mjs.
+const proof =
+  cloud && existsSync('work/aws-proof.json')
+    ? JSON.parse(readFileSync('work/aws-proof.json', 'utf8'))
+    : null
+const escape = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
 if (!(lobby < firstSight && firstSight < crash && crash < retry && sawTruck < finished))
   throw new Error('Run npm run demo:record to capture both drives before cutting the film.')
 const second = retry / fps
@@ -50,6 +57,15 @@ p{line-height:1.46;color:#c2d4dc;margin:0;font-weight:560}
 .proof p{font-size:29px}
 .proof .tag{color:#95e4d6}
 .footnote{position:absolute;left:106px;bottom:42px;font:18px Mono;color:#a8bdc9}
+.arch article{width:410px;left:80px}
+.arch h1{font-size:84px}
+.arch p{font-size:25px}
+.arch .diagram{position:absolute;right:52px;top:50%;transform:translateY(-50%);width:1050px;border-radius:22px;box-shadow:0 26px 100px #0007}
+.term{position:absolute;right:80px;top:50%;transform:translateY(-50%);width:880px;padding:34px 38px;border-radius:22px;background:#050c12;border:2px solid #2f4757;box-shadow:0 26px 100px #0007;font:21px/1.5 Mono}
+.term .cmd{color:#7f98a6}
+.term .cmd:before{content:'$ ';color:#ffc051}
+.term .out{color:#95e4d6;margin:2px 0 20px 26px}
+.term .out:last-child{margin-bottom:0}
 `
 const logo = src('public/mark.svg', 'image/svg+xml')
 const chapters = []
@@ -141,12 +157,26 @@ play(
   '09 / First sight',
   'Same truck. The driver brakes after <b>one second</b> again.',
 )
-play(
-  result,
-  split,
-  '10 / The comparison',
-  'They stop <b>7.1 m clear.</b> Both attempts line up at the instant the truck appeared.',
-)
+if (line) {
+  play(
+    result,
+    result + 3,
+    '10 / The comparison',
+    'They stop <b>7.1 m clear.</b> Both attempts line up at the instant the truck appeared.',
+  )
+  play(
+    result + 3,
+    split,
+    '10 / Debrief',
+    '<b>Amazon Bedrock</b> phrases one line. Every number in it must match the physics.',
+  )
+} else
+  play(
+    result,
+    split,
+    '10 / The comparison',
+    'They stop <b>7.1 m clear.</b> Both attempts line up at the instant the truck appeared.',
+  )
 play(
   split,
   split + 7,
@@ -157,22 +187,49 @@ play(
   split + 7,
   split + 11,
   '12 / Inside the relay',
-  'The local server uses <b>Cedar from AWS</b> to check each player’s permissions.',
+  cloud
+    ? 'Every message crosses <b>API Gateway and Lambda.</b> The phone now tries to publish the driver’s result.'
+    : 'The local server uses <b>Cedar from AWS</b> to check each player’s permissions.',
 )
 card(
   8,
-  'AWS open source / Cedar',
+  cloud ? 'Amazon Verified Permissions / Cedar' : 'AWS open source / Cedar',
   'Who gets<br>control?',
-  'Cedar lets the navigator warn before the truck appears and start a replay after the drive. Only the driver can publish a result.',
+  cloud
+    ? 'The navigator may warn before the truck appears and start a replay after the drive. When the phone tried to publish the driver’s result, the policy store refused.'
+    : 'Cedar lets the navigator warn before the truck appears and start a replay after the drive. Only the driver can publish a result.',
   `<img src="${src('work/cedar.png', 'image/png')}">`,
 )
+if (cloud) {
+  card(
+    8,
+    'Built on AWS / ap-south-1',
+    'One stack.<br><span class="accent">Every room.</span>',
+    'CloudFront and S3 serve the game. API Gateway WebSockets, Lambda and DynamoDB run each room. One CloudFormation template creates all of it.',
+    `<img class="diagram" src="${src('work/architecture.png', 'image/png')}">`,
+  )
+}
+if (proof) {
+  card(
+    7,
+    'Live on AWS / ' + proof.at.slice(0, 10),
+    'Real<br>calls.',
+    'Asked of the deployed stack with the AWS CLI, straight after this recording.',
+    `<div class="term">${proof.lines
+      .map(
+        (l) =>
+          `<div class="cmd">${escape(l.command)}</div><div class="out">${escape(l.answer)}</div>`,
+      )
+      .join('')}</div>`,
+  )
+}
 card(
   6,
   'Kohra / Winter Hacks',
   'Same delay.<br><span class="accent">Two endings.</span>',
   'After the call, the driver slowed to 50 km/h and stopped 7.1 m clear. At the original 70 km/h, the car hit the truck at 47 km/h.',
   split + 0.6,
-  '<div class="footnote">Scripted browser playthrough · Simplified physics · No real-world speed advice</div>',
+  `<div class="footnote">${proof ? 'Play at ' + escape(proof.site) + ' · ' : ''}Scripted browser playthrough · Simplified physics · No real-world speed advice</div>`,
 )
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -180,7 +237,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
   for (const [i, chapter] of chapters.entries()) {
     await page.setContent(
-      `<style>${style}</style><main class="${chapter.html.includes('data:image/png') ? 'proof' : ''}">${chapter.html}</main>`,
+      `<style>${style}</style><main class="${chapter.html.includes('class="diagram"') || chapter.html.includes('class="term"') ? 'arch' : chapter.html.includes('data:image/png') ? 'proof' : ''}">${chapter.html}</main>`,
     )
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: `${dir}/card${i}.png` })

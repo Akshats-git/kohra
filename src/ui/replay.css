@@ -58,6 +58,34 @@
 .tip label {
   font-size: 11px;
 }
+.tip blockquote {
+  display: flex;
+  gap: 8px;
+  margin: 7px 0 0;
+  padding: 8px 11px;
+  border-left: 2px solid var(--amber);
+  border-radius: 0 8px 8px 0;
+  background: #ffc0510f;
+  color: #ffe7b8;
+  font-size: 14px;
+  line-height: 1.4;
+  animation: voiced 0.28s ease-out both;
+}
+.tip blockquote svg {
+  margin-top: 3px;
+  color: var(--amber);
+}
+@keyframes voiced {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip blockquote {
+    animation: none;
+  }
+}
 .driveChoices,
 .waiting {
   grid-area: again;
@@ -359,6 +387,36 @@
 }
 .decision .caption {
   margin-top: 5px;
+}
+.decision.denied span {
+  color: #ff8c75;
+}
+.decisions {
+  max-height: min(46vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.auditButton.refused {
+  color: #ffc4b6;
+  border-color: #ff8c7566;
+  background: #ff6b4d14;
+}
+.probe {
+  width: 100%;
+  height: 42px;
+  margin-top: 8px;
+  border-radius: 9px;
+  border: 1px dashed #ff8c7577;
+  color: #ffb4a2;
+  background: #ff6b4d0d;
+  font-size: 13px;
+}
+.probe:hover:not(:disabled) {
+  background: #ff6b4d22;
+}
+.probe:disabled {
+  cursor: default;
+  opacity: 0.8;
 }
 .audit > .caption {
   margin-top: 14px;

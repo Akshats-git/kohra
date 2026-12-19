@@ -15,12 +15,14 @@ import {
   Users,
   UserRound,
   Radio,
+  Cloud,
 } from 'lucide-react'
 import { Drive, neutral, nextRoad, stopping, toKmh, type Controls } from '../game/drive'
 import type { SplitFrame } from '../game/comparison'
 import { Motor } from '../game/audio'
 import { Replay } from './Replay'
 import { BrakeGuide, Lobby, Navigator } from './Room'
+import { BuiltOnAws } from './Architecture'
 import { useRoom } from '../net/useRoom'
 import { snapshot, type Callout, type Phase } from '../net/protocol'
 
@@ -104,6 +106,7 @@ export function Game() {
   const [hud, setHud] = useState(read(drive.current))
   const [sound, setSound] = useState(false)
   const [help, setHelp] = useState(false)
+  const [aws, setAws] = useState(false)
   const [count, setCount] = useState(3)
   const [error, setError] = useState<'webgl' | 'load' | null>(null)
   const [held, setHeld] = useState(neutral)
@@ -292,7 +295,7 @@ export function Game() {
       <canvas ref={canvas} className="world" aria-label="First person view of the highway" />
       <div className="vignette" />
       {phase === 'menu' && !guest && (
-        <div className="menu" inert={Boolean(modal || help || error)}>
+        <div className="menu" inert={Boolean(modal || help || error || aws)}>
           <header>
             <Brand />
             <div className="actions">
@@ -331,6 +334,9 @@ export function Game() {
                 Drive solo
               </button>
             </div>
+            <button className="footerLink awsLink" onClick={() => setAws(true)}>
+              <Cloud size={15} /> Built on AWS · See how
+            </button>
           </div>
           <footer>
             <div>
@@ -467,6 +473,7 @@ export function Game() {
           exit={exit}
         />
       )}
+      {aws && <BuiltOnAws close={() => setAws(false)} />}
       {help && (
         <div className="shade">
           <section className="panel briefing" role="dialog" aria-label="How to play">

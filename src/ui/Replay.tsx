@@ -1,5 +1,15 @@
 import { useState, useEffect } from 'react'
-import { Play, Pause, RotateCcw, House, Shuffle, Radio, Columns2, Send } from 'lucide-react'
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  House,
+  Shuffle,
+  Radio,
+  Columns2,
+  Send,
+  Sparkles,
+} from 'lucide-react'
 import type { Callout } from '../net/protocol'
 import { brakeLabel, comparisonSpeed } from '../game/comparison'
 import { stopping, toKmh, type Encounter } from '../game/drive'
@@ -380,7 +390,7 @@ export function Replay({
         <div className="between reportHeader">
           <label>Braking replay</label>
           {room.activity && room.activity.decisions.length > 0 && (
-            <RoomActivity log={room.activity} />
+            <RoomActivity log={room.activity} role={room.role} probe={room.probe} />
           )}
           <button className="icon" aria-label="Main menu" onClick={exit}>
             <House size={18} />
@@ -417,14 +427,20 @@ export function Replay({
           )}
         </div>
         <Comparison event={event} previous={previous} call={call} room={room} pair={pair} />
-        <div className="tip">
+        <div className="tip" aria-live="polite">
           <label>
             {coach.source === 'local'
               ? 'Debrief'
               : coach.source === 'lambda'
-                ? 'AWS Lambda review'
-                : 'Amazon Bedrock review'}
+                ? 'Debrief · AWS Lambda'
+                : 'Debrief · Amazon Bedrock'}
           </label>
+          {coach.line && (
+            <blockquote>
+              <Sparkles size={14} aria-hidden="true" />
+              <span>{coach.line}</span>
+            </blockquote>
+          )}
           <p>{lessons[coach.lesson]}</p>
         </div>
         {guest ? (

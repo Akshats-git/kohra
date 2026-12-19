@@ -1,5 +1,11 @@
 import { useRef, useState, useEffect } from 'react'
 import type { Activity, SharedReplay, FromServer, Snapshot, Warning } from './protocol'
+
+const localRoom = () =>
+  (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room'
+/** Set at build time for the AWS deployment: API Gateway's WebSocket stage. */
+export const cloudRoom: string | undefined = import.meta.env.VITE_ROOM_URL || undefined
+const roomUrl = cloudRoom ?? localRoom()
 export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const socket = useRef<WebSocket | null>(null)
   const [code, setCode] = useState('')
@@ -14,12 +20,15 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const [activity, setActivity] = useState<Activity | null>(null)
   const [shared, setShared] = useState<SharedReplay | null>(null)
   const timer = useRef(0)
+  const seq = useRef(0)
+  const keepalive = useRef(0)
   function clearRound() {
     setShared(null)
     setActivity(null)
   }
   function leave() {
     window.clearTimeout(timer.current)
+    window.clearInterval(keepalive.current)
     socket.current?.close()
     socket.current = null
     clearRound()
@@ -36,8 +45,8 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   function open(join?: string) {
     leave()
     setPending(true)
-    const local = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room'
-    const ws = (socket.current = new WebSocket(import.meta.env.VITE_ROOM_URL || local))
+    seq.current = 0
+    const ws = (socket.current = new WebSocket(roomUrl))
     const timeout = setTimeout(() => ws.close(), 8000)
     ws.onopen = () =>
       ws.send(JSON.stringify(join ? { type: 'join', code: join } : { type: 'host' }))
@@ -47,6 +56,11 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
       switch (msg.type) {
         case 'room':
           clearTimeout(timeout)
+          // API Gateway closes WebSockets that stay silent for ten minutes.
+          keepalive.current = window.setInterval(
+            () => ws.readyState === WebSocket.OPEN && ws.send('{"type":"ping"}'),
+            240000,
+          )
           setRole(msg.role)
           setCode(msg.code)
           setPending(false)
@@ -97,7 +111,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
         typeof data === 'string'
           ? { type: 'warning', text: data }
           : 'phase' in data
-            ? { type: 'state', data }
+            ? { type: 'state', seq: ++seq.current, data }
             : { type: 'compare', data },
       ),
     )
@@ -106,6 +120,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   useEffect(
     () => () => {
       clearTimeout(timer.current)
+      clearInterval(keepalive.current)
       socket.current?.close()
       socket.current = null
     },
@@ -116,6 +131,25 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
     checkRadio() {
       const ws = socket.current
       if (ws?.readyState === WebSocket.OPEN && !checked) ws.send(JSON.stringify({ type: 'check' }))
+    },
+    /**
+     * Attempt the other seat's privilege so players can watch Cedar refuse it:
+     * the navigator republishes the driver's run, the driver starts a comparison.
+     */
+    probe() {
+      const ws = socket.current
+      if (ws?.readyState !== WebSocket.OPEN) return false
+      if (role === 'guide' && remote)
+        ws.send(JSON.stringify({ type: 'state', seq: 0, data: remote }))
+      else if (role === 'driver')
+        ws.send(
+          JSON.stringify({
+            type: 'compare',
+            data: { mode: 'speed', speed: 70, hypothesis: false },
+          }),
+        )
+      else return false
+      return true
     },
     activity,
     shared,

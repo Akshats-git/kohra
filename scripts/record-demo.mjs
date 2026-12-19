@@ -11,8 +11,13 @@ const fps = 24
 const output = 'work/kohra-rehearsal.mp4'
 execFileSync('ffmpeg', ['-version'])
 process.env.KOHRA_REVIEW_ARN = ''
-const server = await preview({ preview: { host: '127.0.0.1', port: 4492, strictPort: true } })
-const base = server.resolvedUrls.local[0]
+// KOHRA_URL records the deployed stack (CloudFront, API Gateway, Lambda, Verified
+// Permissions, Bedrock). Without it, the local relay and Cedar engine are used.
+const cloud = process.env.KOHRA_URL
+const server = cloud
+  ? null
+  : await preview({ preview: { host: '127.0.0.1', port: 4492, strictPort: true } })
+const base = cloud ? cloud.replace(/\/?$/, '/') : server.resolvedUrls.local[0]
 const frames = await mkdtemp(join(tmpdir(), 'kohra-'))
 let browser
 
@@ -37,6 +42,11 @@ try {
   await driver.evaluate(() => document.fonts.ready)
   await driver.clock.fastForward(150)
   await driver.screenshot({ path: 'work/menu.jpg', quality: 96 })
+  await driver.setViewportSize({ width: 1280, height: 860 })
+  await driver.getByText('Built on AWS').click()
+  await driver.locator('.archScroll').screenshot({ path: 'work/architecture.png' })
+  await driver.getByLabel('Close', { exact: true }).click()
+  await driver.setViewportSize({ width: 912, height: 720 })
   await driver.getByText('Host a drive').click()
   const code = await driver.locator('.code').innerText()
   await guide.goto(base + '?room=' + code)
@@ -112,6 +122,12 @@ try {
           '1.00 s delay',
         ])
       }
+      if (offset === 11 * fps) {
+        // The phone tries to publish the driver's result. The policy engine refuses.
+        await guide.getByLabel('Cedar room activity').tap()
+        await guide.getByText('Try to publish the driver’s result').tap()
+        await expect(guide.locator('.decision.denied')).toBeVisible()
+      }
       if (offset === 13 * fps) {
         await driver.getByLabel('Back to debrief').click()
         await driver.getByLabel('Cedar room activity').click()
@@ -119,9 +135,15 @@ try {
         for (const policy of ['early-warning', 'driver-telemetry', 'post-drive-comparison']) {
           await expect(dialog).toContainText(policy)
         }
+        await expect(dialog.locator('.decision.denied')).toContainText(
+          'Navigator tried to publish a result',
+        )
         await dialog.screenshot({ path: 'work/cedar.png' })
       }
-      if (offset === 17 * fps) await driver.getByLabel('Close activity').click()
+      if (offset === 17 * fps) {
+        await driver.getByLabel('Close activity').click()
+        await guide.getByLabel('Close activity').tap()
+      }
     }
     await step(i)
     if (sawTruck === -1 && (await driver.getByText('Brake now').isVisible())) sawTruck = i
@@ -138,9 +160,25 @@ try {
     await expect(page.locator('.alt .bad')).toContainText('47 km/h')
     await expect(page.locator('.radioLog')).toContainText('70 → 50 km/h')
   }
+  const engine = await driver.locator('#probe-note').textContent()
+  const debrief = await driver.locator('.tip label').innerText()
+  const voiced = driver.locator('.tip blockquote')
+  const line = (await voiced.count()) ? await voiced.innerText() : null
   await writeFile(
     'work/timing.json',
-    JSON.stringify({ fps, lobby, firstSight, crash, retry, sawTruck, finished }),
+    JSON.stringify({
+      fps,
+      lobby,
+      firstSight,
+      crash,
+      retry,
+      sawTruck,
+      finished,
+      cloud: !!cloud,
+      engine,
+      debrief,
+      line,
+    }),
   )
   execFileSync(
     'ffmpeg',
@@ -170,6 +208,6 @@ try {
   console.log('Saved', output)
 } finally {
   await browser?.close()
-  await server.close()
+  await server?.close()
   await rm(frames, { recursive: true, force: true })
 }

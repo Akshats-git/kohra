@@ -1,18 +1,41 @@
-import { useRef } from 'react'
-import { ShieldCheck, X, Check } from 'lucide-react'
-import type { Activity } from '../net/protocol'
+import { useRef, useState } from 'react'
+import { ShieldCheck, ShieldX, X, Check, Ban, FlaskConical } from 'lucide-react'
+import type { Activity, RoomDecision } from '../net/protocol'
 
-const actions = {
-  state: 'Driver sent the result',
+const allowed = {
+  state: 'Driver published the result',
   warning: 'Navigator sent a warning',
   compare: 'Navigator started a comparison',
 }
-export function RoomActivity({ log }: { log: Activity }) {
+const refused = {
+  state: 'Navigator tried to publish a result',
+  warning: 'Navigator warned after the truck appeared',
+  compare: 'Driver tried to start the comparison',
+}
+function describe({ action, seat, phase, allowed: ok }: RoomDecision) {
+  if (ok) return allowed[action]
+  if (action === 'warning' && seat === 'driver') return 'Driver tried to send a warning'
+  if (action === 'warning' && phase !== 'drive') return 'Navigator warned outside the drive'
+  if (action === 'state' && seat === 'driver') return 'Driver result refused'
+  return refused[action]
+}
+
+export function RoomActivity({
+  log,
+  role,
+  probe,
+}: {
+  log: Activity
+  role: 'driver' | 'guide' | null
+  probe: () => boolean
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [tried, setTried] = useState(false)
+  const denials = log.decisions.filter((d) => !d.allowed).length
   return (
     <>
       <button
-        className="auditButton"
+        className={'auditButton' + (denials ? ' refused' : '')}
         onClick={() => dialog.current?.showModal()}
         aria-label="Cedar room activity"
       >
@@ -20,7 +43,7 @@ export function RoomActivity({ log }: { log: Activity }) {
       </button>
       <dialog ref={dialog} className="panel audit" aria-label="Cedar decisions">
         <div className="between">
-          <label>AWS open source · Local relay</label>
+          <label>{log.where}</label>
           <button
             className="icon"
             aria-label="Close activity"
@@ -32,22 +55,42 @@ export function RoomActivity({ log }: { log: Activity }) {
         <h2>Cedar decisions</h2>
         <p>
           Only the driver can publish a run. The navigator can warn before the truck appears and
-          share a replay after the drive.
+          share a replay after the drive. Anything else is denied by default.
         </p>
-        {log.decisions.map(({ action, phase, policy }, i) => (
-          <div className="decision" key={i}>
-            <div className="between">
-              <b>{actions[action]}</b>
-              <span>
-                <Check size={14} /> Allow
-              </span>
+        <div className="decisions" role="log" aria-live="polite">
+          {log.decisions.map((d, i) => (
+            <div className={'decision' + (d.allowed ? '' : ' denied')} key={i}>
+              <div className="between">
+                <b>{describe(d)}</b>
+                <span>
+                  {d.allowed ? <Check size={14} /> : <Ban size={14} />}
+                  {d.allowed ? 'Allow' : 'Deny'}
+                </span>
+              </div>
+              <div className="caption">
+                {d.phase} · {d.allowed ? d.policy : 'no permit matched'} · {d.ms} ms
+              </div>
             </div>
-            <div className="caption">
-              {phase} · {policy}
-            </div>
-          </div>
-        ))}
-        <div className="caption">Cedar {log.version} · Recent approvals in this round</div>
+          ))}
+        </div>
+        {role && (
+          <button
+            className="probe"
+            disabled={tried}
+            onClick={() => setTried(probe())}
+            aria-describedby="probe-note"
+          >
+            {tried ? <ShieldX size={17} /> : <FlaskConical size={17} />}
+            {tried
+              ? 'Request sent · see the refusal above'
+              : role === 'guide'
+                ? 'Try to publish the driver’s result'
+                : 'Try to start the navigator’s comparison'}
+          </button>
+        )}
+        <div className="caption" id="probe-note">
+          {log.engine} · Recent decisions in this round
+        </div>
       </dialog>
     </>
   )

@@ -1,58 +1,107 @@
-# AWS in Kohra
+# Kohra on AWS
 
-## Cedar in every multiplayer room
+[template.yaml](../template.yaml) is one AWS SAM / CloudFormation template. It deploys the game, the room relay, the policy store and the debrief to a single region. `npm run deploy` runs every step.
 
-The Node relay runs [Cedar](https://aws.amazon.com/blogs/opensource/using-open-source-cedar-to-write-and-enforce-custom-authorization-policies/) locally through the official [WebAssembly package](https://github.com/cedar-policy/cedar/tree/main/cedar-wasm) (Apache-2.0). This AWS open-source component runs without an account. It ships with the server and stays out of the browser bundles. The [Winter Hacks brief](https://www.wemakedevs.org/aws/winter) includes Cedar among its local AWS options.
+![Architecture diagram](architecture.png)
 
-The relay assigns each connection its own identity and maps it to one seat. On a message it passes the sender, room membership, requested action and last accepted drive state to [four policies](../server/permissions.ts).
+## Rooms: API Gateway WebSockets, Lambda, DynamoDB
 
-| Policy | Person | Allowed action |
+The browser connects to the WebSocket stage `wss://<api>.execute-api.<region>.amazonaws.com/live`. The address is baked into the build as `VITE_ROOM_URL`. API Gateway sends `$connect`, `$disconnect` and every frame (`$default`) to the `kohra-relay` Lambda ([server/cloud/relay.ts](../server/cloud/relay.ts)).
+
+The Lambda runs the same relay as the local server ([server/relay/core.ts](../server/relay/core.ts)). Only three adapters differ:
+
+| | Local (`npm run play`) | AWS |
 | --- | --- | --- |
-| `radio-check` | Current navigator | Test the radio in the lobby before the countdown |
-| `driver-telemetry` | Driver | Publish the drive state and final encounter |
-| `early-warning` | Current navigator | Send a warning during the approach, before sight |
-| `post-drive-comparison` | Current navigator | Send a comparison after a result |
+| Transport | `ws` in the Vite server | API Gateway `@connections` |
+| Rooms | process memory | DynamoDB ([server/cloud/dynamo.ts](../server/cloud/dynamo.ts)) |
+| Cedar | `@cedar-policy/cedar-wasm` | Amazon Verified Permissions ([server/cloud/avp.ts](../server/cloud/avp.ts)) |
 
-The server lets each navigator send one practice call. Practice calls stay out of the driving history. The server checks payloads separately and keeps at most five recent approved warnings, results and comparisons in the room. A replacement navigator gets a new identity. The driver also checks incoming warnings because the browser can see the truck before the next network snapshot. Cedar controls the seats within a room. Access to the six-digit code still matters, and the local relay is for trusted networks.
+API Gateway can invoke Lambda for two frames from one socket at the same time, so the rules that matter under concurrency are conditional writes:
 
-On a second chance, the host sends the previous encounter only with the new result. A navigator can request **Both drives** or supply a **What if** speed and an optional brake assumption. Only the driver's records supply the actual drive inputs. The optional reviewer receives just the latest encounter.
+- **One navigator per room:** `attribute_not_exists(guide)` when a phone joins.
+- **Newer state only:** each driver frame carries a sequence number. A late frame (`seq` ≤ stored) is dropped, so a slow invocation can't undo the result.
+- **One practice call, rate-limited radio:** per-connection claims with timestamps.
+- **Clean-up:** items carry an `expires` TTL a few hours ahead. The driver leaving deletes the room and closes the navigator's socket.
 
-After a multiplayer round, have the navigator select **Play on driver’s screen**. Return to the results and select **Cedar**. The panel shows the engine version, allowed actions and policy names for this round. The count excludes routine driving snapshots. Run `node --import tsx tests/permissions.test.ts` for allowed and denied cases using the real Cedar engine.
+The browser sends a keepalive every four minutes because API Gateway closes WebSockets that stay idle for ten. Each `$connect` must come from the CloudFront origin.
 
-## Optional AWS replay review
+## Permissions: Amazon Verified Permissions
 
-The local game requires no cloud resources. The template defines a private Lambda function and a seven-day log group. The game server can invoke the function after a drive. This is independent of the local WebSocket relay. The template does not expose a public Lambda URL.
+The policy store holds four static Cedar policies. They are the same text as [server/policies.ts](../server/policies.ts), and [tests/template.test.ts](../tests/template.test.ts) fails if the two drift apart.
 
-### Build and test without a cloud account
+| Policy | Who | When |
+| --- | --- | --- |
+| `radio-check` | current navigator | in the lobby, before the countdown |
+| `driver-telemetry` | driver | always (state and the final result) |
+| `early-warning` | current navigator | during the drive, before the truck is visible |
+| `post-drive-comparison` | current navigator | on the results screen |
 
-Run `npm run build:review`. This bundles the handler and its AWS SDK dependencies into `.build/review/index.cjs`. Try the following from the project root.
+For each action the relay calls `IsAuthorized` with facts it derived itself:
+
+- the principal is `Player::"<random id for this socket>"`
+- the resource is `Room::"<code>"`, with `driver` and `guide` entity attributes
+- the context is `{ phase, seen }` from the driver's last accepted state
+
+Nothing in a message chooses its own role, room or phase. Anything not permitted is denied, and an error or timeout counts as a denial.
+
+The room log (**Cedar** on the results screen) shows each decision with its policy, the time the engine took, and **Deny** rows. Use **Try to publish the driver's result** on the phone to watch the policy store refuse a forged result. The driver's matching button tries to start the navigator's comparison.
+
+## Debrief: HTTP API, Lambda, Bedrock
+
+CloudFront forwards `POST /api/review` to an HTTP API (throttled to 4 requests/s, burst 10) and the `kohra-review` Lambda ([server/reviewer.ts](../server/reviewer.ts)):
+
+1. It accepts only `{ speed, visibility, reaction }` and recomputes the stop in code.
+2. It picks the lesson deterministically.
+3. If `CoachModel` is set, it sends the computed facts to Bedrock's Converse API and asks for JSON: `{ lesson, line }`.
+4. The model can switch only between two lessons that both apply. Its line is kept only if every number in it matches a computed fact at the precision written ([checkLine](../src/game/review.ts)). Otherwise the response is the deterministic lesson, labelled *AWS Lambda*.
+
+Each warm container also caps its model calls per hour. The default model is the Asia-Pacific inference profile for Amazon Nova Micro (`apac.amazon.nova-micro-v1:0`).
+
+## Deploy
+
+Prerequisites: AWS CLI v2, Node.js 22.14+, and a profile signed in to the account you intend to use.
 
 ```sh
-node -e "require('./.build/review/index.cjs').handler({speed:70/3.6,visibility:40,reaction:1}).then(console.log)"
+aws login --profile kohra
+npm run deploy -- --account <12-digit account id>
 ```
 
-Expect the lesson `entry`. This exercise runs the handler on your computer. The AWS deployment and a live model call are separate checks.
+Options: `--profile`, `--region` (default `ap-south-1`), `--stack` (default `kohra`), `--model <id>` or `--model none`.
 
-### Cloud setup
+The script:
 
-Deploy only to an account you intend to use for the demo. This creates billable resources and an IAM execution role. Verify the account, budget and region first. Use the AWS SAM CLI with the packaged code and review the change set before confirming.
+1. Refuses to continue unless `--account` matches the signed-in account.
+2. Bundles both Lambdas with esbuild.
+3. Creates a private artifacts bucket. Its objects expire after 14 days.
+4. Packages and deploys the template.
+5. Builds the game against the new WebSocket stage, syncs `dist/` to the site bucket and invalidates CloudFront.
+
+The first deploy waits several minutes for CloudFront. Outputs are saved to `.build/outputs.json`.
+
+Then check the stack end to end with two real browsers:
 
 ```sh
-aws sts get-caller-identity --profile kohra --region ap-south-1 --query Account
-npm run build:review
-sam deploy --template-file template.yaml --stack-name kohra-review \
-  --region ap-south-1 --profile kohra --capabilities CAPABILITY_IAM \
-  --resolve-s3 --confirm-changeset
+KOHRA_URL=$(node -p "require('./.build/outputs.json').SiteUrl") npm run test:cloud
+node scripts/aws-proof.mjs   # real CLI answers for the film's "Live on AWS" card
 ```
 
-Leave `CoachModel` blank to use only Lambda. For model selection, set `CoachModel` to an available regional Amazon model ID that supports [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html). The template grants model access only to that foundation model. Cross-region inference profiles would need separate configuration.
+The CloudWatch dashboard is called **Kohra**. Its URL is in the `DashboardUrl` output.
 
-Copy the output named `ReviewArn` into the server process environment. Choose a value from your own deployment. The profile needs permission for `lambda:InvokeFunction` on this ARN.
+## Cost
+
+Everything is pay-per-use, and a hackathon's traffic fits comfortably in the free tier. One 30-second two-player round is roughly 150 WebSocket messages, 150 Lambda invocations, 450 DynamoDB requests, 150 Verified Permissions requests and one Bedrock call. At list prices that is a fraction of a rupee. Set an AWS Budget on the account anyway.
+
+## Clean up
 
 ```sh
-KOHRA_REVIEW_ARN='replace-with-output-arn' npm run play
+B=$(node -p "require('./.build/outputs.json').SiteBucketName")
+aws s3 rm "s3://$B" --recursive --profile kohra --region ap-south-1
+aws cloudformation delete-stack --stack-name kohra --profile kohra --region ap-south-1
+aws cloudformation wait stack-delete-complete --stack-name kohra --profile kohra --region ap-south-1
 ```
 
-When an encounter ends, verify the reviewer label and the invocation in Lambda metrics. The host forwards speed in m/s, visibility in metres and reaction delay in seconds or null. Only ambiguous cases with two applicable lessons can call the model. For example, try 19 m/s, 42 m and a 1 s delay in a private Lambda test. The model selects a lesson and has no authority to edit physics. An invalid choice or timeout keeps the deterministic result. Only a valid model answer gets the Bedrock label.
+The artifacts bucket `kohra-deploy-<account>-<region>` empties itself within 14 days. Delete it once it's empty.
 
-The local server stops requesting Lambda after 100 attempts per process. This resets on restart. The limit covers this process only and is not a billing cap. Leave the environment variable unset for offline play. For cleanup of a stack you deployed, run `sam delete --stack-name kohra-review --region ap-south-1 --profile kohra` and review the prompts. Check for remaining deployment artifacts in the SAM-managed bucket.
+## Without an AWS account
+
+`npm run play` keeps everything local. The same relay runs with rooms in memory and the same Cedar policies in the WebAssembly engine. The debrief falls back to the deterministic lesson. Set `KOHRA_REVIEW_ARN` to have the local server invoke a deployed `kohra-review` function with the `kohra` profile instead.

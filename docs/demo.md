@@ -21,7 +21,8 @@ Start `npm run play` on a trusted network. Host on a laptop and scan the QR with
 ![The driver's two recorded attempts and their separate brake delays](replay.jpg)
 
 7. **Watch together.** Tap **Play on driver’s screen** on the phone to launch the 3D comparison. The driver can also tap **Watch in 3D**. To test a different entry speed with the latest brake delay, go back and select **What if**.
-8. **Inspect the relay.** Return to the results and open **Cedar**. Find the warning, result and comparison for the second drive. These are actual decisions by the [local AWS open-source engine](aws.md).
+8. **Inspect the relay.** Return to the results and open **Cedar**. Find the warning, result and comparison for the second drive. On the phone, tap **Try to publish the driver's result**. The relay asks the policy engine and records a **Deny**. On the deployed stack that engine is [Amazon Verified Permissions](aws.md). Locally it is the Cedar WebAssembly engine with the same policies.
+9. **Show the stack.** On the menu, open **Built on AWS · See how** for the architecture. The CloudWatch dashboard **Kohra** shows the round's sockets, relay invocations and DynamoDB writes.
 
 ![The navigator starts the windshield comparison on the driver's screen](split.jpg)
 
@@ -37,4 +38,15 @@ npm run demo:cut
 - **Record** builds the app and opens two Chromium clients through the local relay on port 4492. Playwright tests the radio, drives twice with keyboard inputs, sends an early warning during the retry, starts the comparison by touch and opens Cedar activity. It checks both brake delays, both outcomes and all three policy names shown for the retry. Browser clocks advance at 24 frames per simulated second. Allow several minutes. This produces the silent 1280 × 720 `work/kohra-rehearsal.mp4`, `work/timing.json`, `work/menu.jpg` and `work/cedar.png`.
 - **Cut** uses those files to render captions and an original instrumental score. The output is `work/kohra-demo.mp4`, a 1600 × 900 H.264/AAC film. Rerun this step alone to change captions or sound. The radio check starts at 0:11, the first approach at 0:16, the retry at 0:25, the windshield comparison at 1:00 and the Cedar walkthrough at 1:07.
 
-The scripts replace those local outputs. Git ignores `work/` and intermediate files in `.build/film/`. The recording uses the local Cedar engine and offline reviewer. No footage is uploaded and no AWS cloud calls are made.
+### Record the deployed stack
+
+```sh
+export KOHRA_URL=$(node -p "require('./.build/outputs.json').SiteUrl")
+npm run demo:record          # two clients through CloudFront, API Gateway, Lambda and Verified Permissions
+node scripts/aws-proof.mjs   # saves real AWS CLI answers to work/aws-proof.json
+npm run demo:cut
+```
+
+With `KOHRA_URL` set, the recorder also captures the architecture panel and the phone's refused forgery. The cut then adds the Verified Permissions refusal, a **Built on AWS** architecture card, a Bedrock debrief caption (when the model wrote a line) and a **Live on AWS** card listing the CLI answers.
+
+The scripts replace those local outputs. Git ignores `work/` and intermediate files in `.build/film/`. A local recording uses the local Cedar engine and offline reviewer, and makes no AWS calls. No footage is uploaded either way.

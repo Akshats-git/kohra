@@ -1,0 +1,60 @@
+import { test, expect } from '@playwright/test'
+
+// Runs only against a deployed stack:  KOHRA_URL=https://<id>.cloudfront.net npm run test:cloud
+// Two browsers play one round through CloudFront, API Gateway, Lambda, DynamoDB
+// and Verified Permissions, then a navigator tries to forge the driver's result.
+test('a cloud room relays a warning, a result and a refused forgery', async ({ browser, page }) => {
+  test.setTimeout(150000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  await page.getByText('Host a drive').click()
+  await expect(page.locator('.code')).toHaveText(/^\d{6}$/)
+  await expect(page.locator('.invite svg')).toBeVisible()
+  const code = await page.locator('.code').innerText()
+  const guide = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  await guide.goto('/?room=' + code)
+  await expect(guide.getByText("You're connected")).toBeVisible()
+  await expect(page.getByText('Navigator linked')).toBeVisible()
+  await guide.getByText('Test “Slow down”').tap()
+  await expect(page.getByText('Practice call received')).toBeVisible()
+
+  await page.getByText('Start drive').click()
+  await expect(guide.locator('.forecast')).toContainText('17.3 m short')
+  await guide.getByText('Slow down', { exact: true }).tap()
+  await expect(page.locator('.call')).toContainText('Slow down')
+  await page.keyboard.down('Space')
+  await expect(page.locator('.speed span')).toHaveText(/^4[0-9]$/)
+  await page.keyboard.up('Space')
+  await page.getByText('Brake now').waitFor({ timeout: 60000 })
+  await page.keyboard.press('Space')
+  await expect(page.getByText('Stopped in time')).toBeVisible()
+  await expect(guide.getByText('Stopped in time')).toBeVisible()
+  await expect(page.locator('.tip label')).toHaveText(/AWS Lambda|Amazon Bedrock/, {
+    timeout: 8000,
+  })
+
+  await guide.getByLabel('Cedar room activity').tap()
+  const log = guide.getByRole('dialog')
+  await expect(log).toContainText('Amazon Verified Permissions')
+  await expect(log).toContainText('early-warning')
+  await expect(log).toContainText('driver-telemetry')
+  await guide.getByText('Try to publish the driver’s result').tap()
+  await expect(log.locator('.decision.denied')).toContainText('Navigator tried to publish a result')
+  await expect(page.locator('.auditButton.refused')).toBeVisible()
+
+  const review = await page.evaluate(async () => {
+    const r = await fetch('/api/review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ speed: 70 / 3.6, visibility: 40, reaction: 1 }),
+    })
+    return [r.status, await r.json()]
+  })
+  expect(review[0]).toBe(200)
+  expect(['lambda', 'bedrock']).toContain(review[1].source)
+  console.log('Debrief:', JSON.stringify(review[1]))
+  await page.getByLabel('Main menu').click()
+  await expect(guide.getByRole('alert')).toContainText('closed')
+  expect(errors).toEqual([])
+})
