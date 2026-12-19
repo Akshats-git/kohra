@@ -20,14 +20,14 @@ The question after the round is “Did I brake too late, or was I already going 
 
 Give friends a reason to keep talking between fog banks. The navigator sees the symbol to take or avoid. The driver sees the two lanes. Each gate accepts a new choice until 30 metres before the gantry, leaving room for the assisted lane change. Each leg ends with the same braking model as Classic. Across a trip the pair meet a truck, a school bus and roadworks once each.
 
-Keep the score local to the room. Award one point per correct gate and two per safe stop. Each intermission prompts a physical seat swap, so each device keeps its connection and permissions. Completing all three legs reveals a route code for another pair to try. Rematches shuffle the itinerary and retain the room best.
+Keep the room best local and compare anonymous finishes on the same route and Delhi date. Award one point per correct gate and two per safe stop. Each intermission prompts a physical seat swap, so each device keeps its connection and permissions. Completing all three legs reveals a route code for another pair to try. Offer a rematch or shuffle, and let either player challenge friends by sharing a route and target.
 
 ## Engineering decisions
 
 - Use Vite, React and TypeScript for the menus, controls and room state. Keep rendering and physics outside React's render cycle. Build an original Indian highway in Three.js with procedural road paint, guardrails, reflectors, signage, lamp haze and truck lights. No remote models on the critical path. The opposite carriageway has two procedural vehicles. Headlights, reflections and the passing sound use the simulation clock. Keep them out of the final braking segment.
 - Use a fixed-step approach and an analytical stopping model. Metres, seconds and metres per second internally. The toy model assumes constant approach speed during the delay, then 5 m/s² braking on a level road. A general rigid-body engine would make this comparison more difficult to reproduce. Cap long frame gaps, release stuck keys and pause when hidden.
 - The driver owns the simulation clock. Run both scenes from one route description. Send small snapshots to the navigator at about 5 Hz, never one request per frame. The relay enforces roles, limits message size and deletes empty rooms. Recreate a room after host loss. A disconnected navigator can be replaced.
-- Use a local WebSocket relay and AWS open-source Cedar to authorize actions by seat and phase. Surface the policies behind warnings, results and shared comparisons in the room. Public internet hosting would need its own deployment and access controls. Never put a privileged key in the browser or source tree.
+- Use a local WebSocket relay and AWS open-source Cedar to authorize actions by seat and phase. Surface the policies behind warnings, results and shared comparisons in the room. On AWS, use API Gateway WebSockets with the game origin, the same policies in Lambda and conditional writes in DynamoDB. Never put a privileged key in the browser or source tree.
 - Calculate the crash result in code. Build an AWS Lambda replay reviewer that checks the event and can use Amazon Bedrock to pick a coaching point. Keep a deterministic explanation available offline. Avoid sending names, recordings or a stream of frames. Treat all generated output as optional. Sound must be easy to mute.
 - Keep AWS provisioning separate from local development. Use the kohra profile only and check the target account before deployment. Start small, restrict usage and verify costs. Do not make the repo public as part of a build.
 
@@ -38,9 +38,9 @@ Keep the score local to the room. Award one point per correct gate and two per s
 | 1. Driving model | Unit tests for braking before sight, immediate and late input, missing input, exact stopping boundary, a slower comparison, and deterministic updates. |
 | 2. Solo loop | Desktop and touch layouts. Start from menu, see the fog change, stop or hit the truck, replay and retry. A player who stops early can move again. |
 | 3. Co-op | Host and join in separate browsers. Verify one-way controls, navigator callouts, both outcomes, invalid room, third player, disconnect and rejoin. |
-| 4. AWS | Verify Cedar permits and denials, including replacing the navigator, then check the room's policy log. Test replay validation and coaching fallback locally. If deploying the optional reviewer, verify one real request, logs and failure handling. |
+| 4. AWS | Verify Cedar permits and denials, including replacing the navigator, then check the room's policy log. Test replay validation and coaching fallback locally. Verify HTTPS delivery, real WebSocket rounds, daily rankings, the deployed reviewer, logs and fallback behavior. |
 | 5. Device checks | Test on a phone and laptop, disable sound, rotate, interrupt a round and try a weak connection. Check frame pacing, actual first visible frame and pointer release. |
-| 6. Road trip | Play three legs with two browsers. Match both tickets, swap seats, download the same postcard, rematch and replace a disconnected phone. |
+| 6. Road trip | Play three legs with two browsers. Match both tickets, swap seats, download the same postcard, rematch, replace a disconnected phone and open a shared challenge in a new room. |
 | 7. Film and submit | Capture two clients, a warning, a stop, the alternate impact and Cedar decisions from the room. Keep artifacts private until release is authorized. Verify signed-out links before submission. |
 
 ## Rehearsal

@@ -2,17 +2,23 @@
 
 **One drives. One guides.** A two-player browser game set on a foggy winter drive to Delhi. Can a passenger change the ending before either friend sees the truck?
 
+**[Play Kohra on AWS](https://prbouph2g0.execute-api.ap-south-1.amazonaws.com)** · Open on a laptop, host a drive and scan the QR with a phone. No account or install needed.
+
 ![Kohra's night highway and game menu](docs/night-drive.jpg)
 
 ## Road trip for two
 
-Choose **Host a drive**. Once a friend joins on their phone, choose **Road trip · 3 legs**. The laptop sees two highway signs. The phone sees one instruction. If it says *Avoid Fish*, the driver must take the other lane. Say it aloud or tap the radio. Drivers can tap a sign or press A / D. Confirm a choice at each gate, even if you want to stay in the same lane.
+Choose **Daily road trip** for the same course as every other pair today. The route changes at midnight in Delhi. Six digits join a live room. Two letters and two digits identify a route.
+
+To pick a different course, choose **Host a drive**. Once a friend joins on their phone, choose **Road trip · 3 legs**. The laptop sees two highway signs. The phone sees one instruction. If it says *Avoid Fish*, the driver must take the other lane. Say it aloud or tap the radio. Drivers can tap a sign or press A / D. Confirm a choice at each gate, even if you want to stay in the same lane.
 
 ![The navigator calls Avoid Fish and the driver selects Peak](docs/road-trip.jpg)
 
 Each leg has two gates and a surprise stop. Hold the brake to slow down, release to cruise and tap once when the obstacle appears. Each correct sign earns one point. Each safe stop earns two. The road gets foggier from Murthal to Kundli to Delhi. Try for **12/12**.
 
 Pass the phone and switch chairs between legs. The laptop stays connected as the driver. After Delhi, either friend can save a [postcard](docs/postcard.png). Another pair can host their own room and enter the postcard's four-character route code to face the same challenge. Leave the field empty for a surprise trip.
+
+After three legs, both players see where their score stands among today's finishes on that route. Ties share a rank and repeat runs count separately. **Challenge** shares a link with the route and a score to beat, or a perfect 12/12 to match. It opens a fresh lobby and keeps your six-digit room code private.
 
 ## Why fog
 
@@ -36,28 +42,26 @@ Each seat gets one pick. The other player sees **Your turn** and finds out what 
 
 ## Built on AWS
 
-The film shows **Cedar**, the AWS open-source authorization engine, running on the local relay. The phone can send a warning and start a replay. When it tries to publish the driver's result, Cedar refuses and both screens show [the decision](docs/cedar.png). Try it from the Cedar button on the results screen.
+The [Mumbai deployment](template.yaml) runs **Cedar**, the AWS open-source authorization engine, inside the room Lambda. To see it work, complete Classic and open **Cedar** on the phone. Try to publish the driver's result. Both players see [the refusal](docs/cedar.png) beside the earlier permitted warnings. The recorded demo uses the same policies locally.
 
-The diagram describes the optional cloud deployment in [template.yaml](template.yaml). It uses the same room logic and Cedar policies. The local demo works without an AWS account.
-
-![Architecture: CloudFront and S3 serve the game; API Gateway WebSockets feed a Lambda relay backed by DynamoDB and Amazon Verified Permissions; an HTTP API feeds a Lambda debrief that calls Amazon Bedrock; CloudWatch watches all of it](docs/architecture.png)
+![Kohra on AWS with regional HTTPS delivery, WebSocket rooms, Cedar, DynamoDB, an optional Bedrock debrief and CloudWatch](docs/architecture.png)
 
 | Service | What it does in Kohra |
 | --- | --- |
-| **Amazon CloudFront + S3** | Serves the game worldwide from a private bucket (origin access control). Routes `/api/review` to the debrief API on the same origin. |
+| **API Gateway + Lambda + S3** | Serves the game over HTTPS from a private bucket. The same HTTP API routes `/api/review` to the reviewer. |
 | **API Gateway (WebSocket)** | Carries every room message: driver telemetry at 5 Hz, the navigator's radio calls and shared replays. Phones join by QR from any network. |
 | **AWS Lambda: relay** | Runs the room logic in [server/relay/core.ts](server/relay/core.ts), the same code the local server uses. |
-| **Amazon DynamoDB** | Holds rooms and seats. Conditional writes enforce one navigator per room, newer-state-only and one practice call. TTL clears old rooms. |
-| **Amazon Verified Permissions** | Stores five Cedar policies and decides every action by seat and phase. A phone that tries to publish the driver's result is **denied**, and both players see the refusal in the room log. |
+| **Amazon DynamoDB** | Holds rooms and seats. Conditional writes enforce one navigator per room, newer-state-only and one practice call. TTL clears old rooms. A transaction records the final leg and increments a daily score count. |
+| **AWS open-source Cedar** | Checks seat and phase against five policies. A phone that tries to publish the driver's result is **denied**, and both players see the refusal in the room log. |
 | **AWS Lambda: debrief** | Rechecks the drive's three numbers and picks the lesson in code. |
-| **Amazon Bedrock (Nova Micro)** | Writes one co-driver sentence. Any number it quotes must match the computed physics, or the line is dropped. |
-| **Amazon CloudWatch** | A `Kohra` dashboard plus 7-day logs for both functions. |
+| **Amazon Bedrock (optional)** | When enabled and available, Nova Micro writes one co-driver sentence. Any number it quotes must match the computed physics, or the line is dropped. |
+| **Amazon CloudWatch** | A `Kohra` dashboard plus 7-day logs for three functions. |
 
 Open **Built on AWS · See how** on the menu for the same diagram in the game. Policies, request shapes and costs are in [docs/aws.md](docs/aws.md).
 
 ### What the cloud is trusted with
 
-- **Seat checks.** The relay derives every identity from the socket and every phase from the driver's last accepted state. The relay builds the authorization context. Cedar decides, and an unavailable policy store denies.
+- **Seat checks.** The relay derives every identity from the socket and every phase from the driver's last accepted state. The relay builds the authorization context. Cedar decides, and policy errors result in a denial.
 - **Physics stays in code.** Stopping distances come from one analytical model ([src/game/drive.ts](src/game/drive.ts)). Bedrock may choose between two applicable lessons and phrase one line, and [checkLine](src/game/review.ts) rejects any number it invents.
 - **Minimal replay input.** The debrief receives speed, visibility and brake delay, nothing else. Rooms hold a random player ID per socket and have a time to live for cleanup.
 
@@ -67,7 +71,7 @@ You'll need Node.js 22.14 or newer and a WebGL 2 browser for the driver. Run `np
 
 - **Solo:** `npm run dev`, open the address and choose **Drive solo**.
 - **Two devices on one network:** `npm run play`, choose **Host a drive** and scan the QR with a phone on the same Wi-Fi. The phone never downloads the 3D engine.
-- **Anywhere:** deploy to AWS (below) and share the CloudFront link. The QR then works over mobile data.
+- **Anywhere:** share the HTTPS game link. The QR then works over mobile data.
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
@@ -88,7 +92,7 @@ npm run deploy -- --account 123456789012
 KOHRA_URL=$(node -p "require('./.build/outputs.json').SiteUrl") npm run test:cloud
 ```
 
-The script bundles both Lambdas, deploys the stack, builds the game with the WebSocket address, uploads it to S3 and invalidates CloudFront. `--model none` skips Bedrock. Cleanup steps are in [docs/aws.md](docs/aws.md#clean-up).
+The script bundles three Lambdas, deploys the stack, builds the game with the WebSocket address and uploads it to S3. Regional HTTPS delivery and Cedar in Lambda are the defaults. `--model none` skips Bedrock. Cleanup steps are in [docs/aws.md](docs/aws.md#clean-up).
 
 ## Verify
 
@@ -98,7 +102,7 @@ npm run build
 npm run test:browser        # 5 Playwright journeys against the local relay
 ```
 
-Nine additional checks run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) is a separate smoke test for a deployed stack.
+Additional concurrency checks run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. `npm run test:cloud` exercises [Classic](tests/browser/cloud.spec.ts) and [Road trip](tests/browser/trip.spec.ts) through the deployed endpoints.
 
 ## Demo film
 
