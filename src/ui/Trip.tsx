@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { dailyRoute, type Standing } from '../game/daily'
+import { useEffect, useState } from 'react'
 import { tripCard } from './tripCard'
 import {
   ArrowLeftRight,
+  Route,
+  Shuffle,
   ArrowRight,
   Check,
   CircleParking,
@@ -30,6 +33,36 @@ import {
 } from '../game/trip'
 import type { Phase, Warning } from '../net/protocol'
 import './trip.css'
+
+export function DailyRoute({
+  host,
+  disabled,
+}: {
+  host: (code: string) => void
+  disabled: boolean
+}) {
+  const [code, setCode] = useState(() => dailyRoute(Date.now()))
+  useEffect(() => {
+    const update = () => setCode(dailyRoute(Date.now()))
+    const timer = window.setInterval(update, 1000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
+  return (
+    <button
+      className="dailyRoute"
+      onClick={() => host(code)}
+      disabled={disabled}
+      aria-label={'Host daily road trip ' + code}
+    >
+      <Route size={17} /> Daily road trip <b>{code}</b>
+      <ArrowRight size={16} />
+    </button>
+  )
+}
 
 function Mark({ name }: { name: SymbolName }) {
   return (
@@ -221,11 +254,13 @@ export function TripBoard({
   advance,
   code,
   linked,
+  standing,
 }: {
   trip: TripView
   event: Encounter
   exit: () => void
-  advance?: () => void
+  advance?: (repeat?: boolean) => void
+  standing: Standing | null
   code: string
   linked: boolean
 }) {
@@ -306,6 +341,26 @@ export function TripBoard({
             )
           })}
         </div>
+        {last && standing?.route && standing.route === t.route && (
+          <div className="routePlace" role="status">
+            <Trophy size={19} />
+            <div>
+              <strong>
+                {standing.total === 1
+                  ? 'First finish today'
+                  : (standing.tied > 1 ? 'Tied for ' : '') +
+                    '#' +
+                    standing.rank +
+                    ' of ' +
+                    standing.total +
+                    ' trips'}
+              </strong>
+              <span>
+                {standing.route} · Best {standing.best}/12 · Midnight IST reset
+              </span>
+            </div>
+          </div>
+        )}
         <div className="swap">
           <ArrowLeftRight size={21} />
           <div>
@@ -328,9 +383,21 @@ export function TripBoard({
           </div>
         </div>
         {advance ? (
-          <button className="main full" disabled={!linked} onClick={advance}>
-            {last ? 'Play again' : `Drive to ${stops[t.leg + 1]}`} <ArrowRight size={18} />
-          </button>
+          <div className="tripNext">
+            <button className="main full" disabled={!linked} onClick={() => advance(last)}>
+              {last ? 'Replay ' + t.route : `Drive to ${stops[t.leg + 1]}`} <ArrowRight size={18} />
+            </button>
+            {last && (
+              <button
+                className="minor"
+                disabled={!linked}
+                onClick={() => advance(false)}
+                aria-label="Shuffle route"
+              >
+                <Shuffle size={18} />
+              </button>
+            )}
+          </div>
         ) : (
           <div className="caption" role="status">
             Waiting for the driver

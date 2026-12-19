@@ -1,5 +1,5 @@
 import { Trip, gateAt, stops, toLock, type Lane } from '../game/trip'
-import { LanePicker, TripBoard } from './Trip'
+import { DailyRoute, LanePicker, TripBoard } from './Trip'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -110,6 +110,7 @@ export function Game() {
     const pin = new URL(location.href).searchParams.get('room')
     return pin && /^[0-9]{6}$/.test(pin) ? pin : null
   })
+  const [challenge, setChallenge] = useState('')
   const [modal, setModal] = useState<'host' | 'join' | null>(invite ? 'join' : null)
   const [scene, setScene] = useState<typeof import('../scene/highway')>()
   const guest = room.role === 'guide'
@@ -190,6 +191,7 @@ export function Game() {
   }
   function exit() {
     room.leave()
+    setChallenge('')
     setModal(null)
     drive.current = new Drive()
     move('menu')
@@ -357,13 +359,19 @@ export function Game() {
             </div>
           </header>
           <div className="hero">
-            <div className="overline">
-              <span /> CO-OP DRIVING GAME
-            </div>
+            <DailyRoute
+              disabled={!scene}
+              host={(route) => {
+                setChallenge(route)
+                setModal('host')
+                room.open()
+              }}
+            />
             <h1>KOHRA</h1>
             <h3>One drives. One guides.</h3>
             <p>
-              Drive through Delhi’s winter fog. Team up by phone for a road trip or a quick drive.
+              Beat Delhi’s winter fog. Drive on a laptop while a friend calls the signs and fog
+              ahead by phone.
             </p>
             <div className="choices">
               <button
@@ -406,6 +414,7 @@ export function Game() {
         modal && (
           <Lobby
             join={modal === 'join'}
+            challenge={challenge}
             room={room}
             exit={exit}
             start={() => start()}
@@ -561,7 +570,8 @@ export function Game() {
           code={room.code}
           linked={room.ready}
           exit={exit}
-          advance={() => start(trip.next(d.sight!))}
+          standing={room.standing}
+          advance={(repeat) => start(trip.next(d.sight!, repeat))}
         />
       )}
       {phase === 'result' && !trip && drive.current.sight && (

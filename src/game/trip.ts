@@ -128,10 +128,10 @@ export class Trip {
       { hazard: this.hazard, marks: [...this.marks], clear: !stopping(event).hit },
     ]
   }
-  next(event: Encounter) {
+  next(event: Encounter, repeat = false) {
     const history = this.finish(event)
     return history.length === stops.length
-      ? new Trip([], Math.max(this.best, score(history)))
+      ? new Trip([], Math.max(this.best, score(history)), repeat ? this.route : undefined)
       : new Trip(history, this.best, this.route)
   }
   // The phone gets one clue, never the lane mapping or the upcoming hazard.

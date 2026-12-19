@@ -47,16 +47,20 @@ export function Lobby({
   exit,
   start,
   trip,
+  challenge,
   join,
 }: {
   room: Room
   exit: () => void
   start: () => void
+  challenge: string
   trip: (route?: string) => void
   join: boolean
 }) {
-  const [route, setRoute] = useState('')
-  const [roadTrip, setTrip] = useState(false)
+  const [route, setRoute] = useState(challenge)
+  const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState(false)
+  const [roadTrip, setTrip] = useState(!!challenge)
   const [pin, setPin] = useState('')
   const url = new URL(location.href)
   if (room.address && ['localhost', '127.0.0.1'].includes(url.hostname)) url.hostname = room.address
@@ -67,7 +71,11 @@ export function Lobby({
     <div className="shade">
       <section className="panel lobby" role="dialog" aria-label="Co-op room">
         <div className="between">
-          <label>Co-op · {join ? 'Navigator' : 'Driver'}</label>
+          <label>
+            {challenge && roadTrip && route === challenge
+              ? 'Daily road trip · ' + challenge
+              : 'Co-op · ' + (join ? 'Navigator' : 'Driver')}
+          </label>
           <button className="icon" aria-label="Close room" onClick={exit}>
             <X size={18} />
           </button>
@@ -123,7 +131,9 @@ export function Lobby({
                     <small>
                       {route && !isRoute(route)
                         ? 'Use two letters and two digits'
-                        : 'Optional · Play a friend’s route'}
+                        : challenge && route === challenge
+                          ? 'Daily standings · Resets at midnight IST'
+                          : 'Optional · Play a friend’s route'}
                     </small>
                   </label>
                   <input
@@ -170,9 +180,26 @@ export function Lobby({
                 On another device? Run npm run play and open the network address.
               </p>
             ) : (
-              <a href={url.href} target="_blank" rel="noreferrer">
-                {url.host}
-              </a>
+              <div className="inviteLink">
+                <a href={url.href} target="_blank" rel="noreferrer">
+                  {copyError ? url.href : url.host}
+                </a>
+                {navigator.clipboard && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(url.href)
+                        setCopied(true)
+                        setCopyError(false)
+                      } catch {
+                        setCopyError(true)
+                      }
+                    }}
+                  >
+                    {copied ? 'Link copied' : 'Copy invite'}
+                  </button>
+                )}
+              </div>
             )}
             <button className="main full" disabled>
               Waiting for navigator… <Radio size={18} />
@@ -338,7 +365,14 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
   }
   if (s?.result && s.trip)
     return (
-      <TripBoard trip={s.trip} event={s.result} exit={exit} code={room.code} linked={room.ready} />
+      <TripBoard
+        standing={room.standing}
+        trip={s.trip}
+        event={s.result}
+        exit={exit}
+        code={room.code}
+        linked={room.ready}
+      />
     )
   if (s?.result)
     return (
@@ -370,8 +404,8 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
             </div>
             <h2>You're connected</h2>
             <p>
-              Watch for two fog banks. The forecast changes as the first clears. If it says{' '}
-              <b>short</b>, warn the driver.
+              When the forecast says <b>short</b>, call “Slow down”. In Road Trip, say “Take” or
+              “Avoid” and the sign name.
             </p>
             <div className="practice">
               <label>Radio check · 70 km/h</label>

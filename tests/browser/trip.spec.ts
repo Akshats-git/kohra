@@ -24,11 +24,18 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
   await driver.clock.install({ time: new Date('2026-12-19T20:00:00+05:30') })
   await driver.clock.pauseAt(new Date('2026-12-19T20:00:01+05:30'))
   await driver.goto('/')
-  await driver.getByText('Host a drive').click()
+  await driver.getByRole('button', { name: /Host daily road trip/ }).click()
+  const daily = await driver.locator('.dailyRoute b').textContent()
+  expect(daily).toMatch(/^[A-Z]{2}[0-9]{2}$/)
+  await expect(driver.getByRole('dialog')).toContainText('Daily road trip · ' + daily)
   const code = await driver.locator('.code').innerText()
   await guide.goto('/?room=' + code)
   await expect(guide.getByText("You're connected")).toBeVisible()
-  await driver.getByRole('button', { name: /Road trip/ }).click()
+  await expect(driver.getByRole('button', { name: /Road trip/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(driver.getByLabel('Route code')).toHaveValue(daily!)
   await driver.getByLabel('Route code').fill('DL4')
   await expect(driver.getByText('Start road trip')).toBeDisabled()
   await driver.getByLabel('Route code').fill('dl44')
@@ -108,6 +115,9 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
     await save(driver, leg + '-ticket')
     await save(guide, leg + '-ticket-mobile')
     if (leg === 2) {
+      await expect(driver.locator('.routePlace')).toContainText('First finish today')
+      await expect(guide.locator('.routePlace')).toContainText('Best 12/12')
+      await expect(driver.locator('.tripNext .main')).toContainText('Replay DL44')
       const cards = await Promise.all(
         [driver, guide].map(async (page) => {
           await expect(page.locator('.ticketCode')).toHaveText('Route · DL44')

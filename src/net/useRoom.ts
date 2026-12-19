@@ -1,3 +1,4 @@
+import type { Standing } from '../game/daily'
 import { useRef, useState, useEffect } from 'react'
 import type {
   Activity,
@@ -28,6 +29,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const [activity, setActivity] = useState<Activity | null>(null)
   const [shared, setShared] = useState<SharedReplay | null>(null)
   const [predictions, setPredictions] = useState<Predictions>({ mine: null, other: null })
+  const [standing, setStanding] = useState<Standing | null>(null)
   const resultSeq = useRef<number | null>(null)
   const timer = useRef(0)
   const seq = useRef(0)
@@ -36,6 +38,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
     window.clearTimeout(timer.current)
     setWarning(null)
     resultSeq.current = null
+    setStanding(null)
     setPredictions({ mine: null, other: null })
     setShared(null)
     setActivity(null)
@@ -96,6 +99,9 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
           break
         case 'compare':
           setShared(msg.data)
+          break
+        case 'standing':
+          if (msg.seq === resultSeq.current) setStanding(msg.data)
           break
         case 'prediction':
           if (msg.seq !== resultSeq.current) break
@@ -160,6 +166,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   )
   return {
     checked,
+    standing,
     predictions,
     predict(guess: Guess) {
       const ws = socket.current
