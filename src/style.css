@@ -947,7 +947,7 @@ footer {
     height: clamp(115px, 26dvh, 180px);
   }
 }
-@media (max-height: 530px) and (min-width: 610px) {
+@media (max-height: 530px) and (min-width: 555px) {
   .navigator .guidance {
     width: min(900px, 100%);
     grid-template-columns: 1fr 1fr;
@@ -972,5 +972,40 @@ footer {
     height: 100%;
     position: absolute;
     inset: 0;
+  }
+}
+@media (max-height: 350px) and (min-width: 555px) {
+  .navigator .guidance {
+    gap: 5px 12px;
+    padding: 8px 12px;
+  }
+  .guidance .forecast {
+    padding: 6px 10px;
+  }
+  .guidance .forecast strong {
+    font-size: 20px;
+  }
+  .guidance .distanceBar {
+    margin: 8px 0;
+  }
+  .guidance .pings {
+    gap: 6px;
+  }
+  .guidance .pings button {
+    height: 44px;
+  }
+  .guidance .caption {
+    font-size: 10px;
+  }
+  .cockpit .notice {
+    top: 27%;
+  }
+}
+.forecast p b {
+  white-space: nowrap;
+}
+@media (max-height: 530px) and (max-width: 650px) and (min-width: 555px) {
+  .navigator .forecast p {
+    font-size: 12px;
   }
 }

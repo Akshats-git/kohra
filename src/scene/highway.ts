@@ -27,9 +27,18 @@ export function highway(canvas: HTMLCanvasElement) {
   scene.fog = fog
   let aspect = 1
   let previous: SplitFrame | null = null
+  let width = 0,
+    height = 0,
+    density = 0
+  // Resizing a WebGL canvas clears its buffer. Do this at the start of the
+  // draw that replaces it so rotation can't blank a frame after rendering.
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
+    if (!w || !h || (w === width && h === height && density === window.devicePixelRatio)) return
+    width = w
+    height = h
+    density = window.devicePixelRatio
     previous = null
     aspect = w / Math.max(h, 1)
     camera.aspect = aspect
@@ -37,9 +46,6 @@ export function highway(canvas: HTMLCanvasElement) {
     renderer.setSize(w, h, false)
     camera.updateProjectionMatrix()
   }
-  const observer = new ResizeObserver(resize)
-  observer.observe(canvas)
-  resize()
   const uniforms = {
     surface: { value: noiseMap() },
     yaw: { value: 0 },
@@ -345,6 +351,7 @@ export function highway(canvas: HTMLCanvasElement) {
     gap?: number,
     lateral = d.lateral,
   ) {
+    if (gap === undefined) resize()
     if (car !== d) {
       rig = new Suspension(d)
       car = d
@@ -402,6 +409,7 @@ export function highway(canvas: HTMLCanvasElement) {
   // Synchronize both views at first sight. An actual previous drive keeps its
   // own lateral position. A speed experiment holds the camera offset constant.
   function drawPair(d: Drive, frame: SplitFrame) {
+    resize()
     if (previous === frame) return
     previous = frame
     const w = canvas.clientWidth,
@@ -424,7 +432,6 @@ export function highway(canvas: HTMLCanvasElement) {
     camera.aspect = aspect
   }
   function dispose() {
-    observer.disconnect()
     scene.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.Sprite) {
         if (o instanceof T.InstancedMesh) o.dispose()
