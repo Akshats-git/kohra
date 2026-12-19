@@ -90,3 +90,50 @@ test('no upcoming obstacles or answers on the phone, invalid road trip states ar
   assert.ok(validState(locked))
   assert.ok(!validState({ ...locked, trip: s.trip }))
 })
+
+test('a postcard repeats all three legs across rooms regardless of the earlier score', () => {
+  let a = new Trip([], 0, 'DL44'),
+    b = new Trip([], 0, 'DL44')
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(a.road, b.road)
+    assert.deepEqual(a.gates, b.gates)
+    assert.equal(a.hazard, b.hazard)
+    assert.equal(a.view(0).route, undefined)
+    const event = { speed: 12, visibility: a.road.visibility, reaction: 0 }
+    assert.equal(a.view(a.road.truck, event).route, i === 2 ? 'DL44' : undefined)
+    a = a.next(event)
+    b = b.next({ ...event, reaction: null })
+  }
+  assert.equal(a.best, 6)
+  assert.equal(b.best, 0)
+  assert.notDeepEqual(new Trip([], 0, 'DL44').gates, new Trip([], 0, 'DL45').gates)
+})
+
+test('every postcard has three distance bands and the full set covers all 64 lane sequences', () => {
+  const sequences = new Set<string>()
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  for (const first of letters)
+    for (const second of letters)
+      for (let n = 0; n < 100; n++) {
+        const code = first + second + String(n).padStart(2, '0')
+        let t = new Trip([], 0, code)
+        const distances = []
+        const obstacles = new Set()
+        let sequence = ''
+        for (let i = 0; i < 3; i++) {
+          distances.push(t.road.truck)
+          obstacles.add(t.hazard)
+          assert.ok(t.road.truck - t.road.visibility >= gates[1] + 30, code)
+          sequence += t.gates.map((g) => g.take).join('')
+          t = t.next({ speed: 12, visibility: t.road.visibility, reaction: 0 })
+        }
+        const sorted = distances.sort((a, b) => a - b)
+        assert.ok(
+          sorted[0] <= 337 && sorted[1] >= 346 && sorted[1] <= 373 && sorted[2] >= 382,
+          code,
+        )
+        assert.equal(obstacles.size, 3, code)
+        sequences.add(sequence)
+      }
+  assert.equal(sequences.size, 64)
+})

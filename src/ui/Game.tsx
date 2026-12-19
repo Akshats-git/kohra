@@ -409,7 +409,7 @@ export function Game() {
             room={room}
             exit={exit}
             start={() => start()}
-            trip={() => start(new Trip())}
+            trip={(route) => start(new Trip([], 0, route))}
           />
         )
       )}

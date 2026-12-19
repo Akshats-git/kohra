@@ -1,4 +1,12 @@
-import { gateAt, hazards, routeCall, symbols, toLock, type TripView } from '../game/trip.ts'
+import {
+  gateAt,
+  hazards,
+  isRoute,
+  routeCall,
+  symbols,
+  toLock,
+  type TripView,
+} from '../game/trip.ts'
 import { forecastAt, toKmh, type Drive, type Encounter } from '../game/drive.ts'
 
 export type Phase = 'menu' | 'ready' | 'drive' | 'pause' | 'result'
@@ -78,6 +86,7 @@ function validTrip(t: TripView, s: Snapshot) {
   const i = gateAt(s.metres)
   const active = i >= 0 && toLock(i, s.metres) > 0
   return (
+    (s.phase === 'result' && t.leg === 2 ? isRoute(t.route) : t.route === undefined) &&
     marks(t.marks) &&
     typeof t.avoid === 'boolean' &&
     (active ? !s.seen && symbols.includes(t.clue!) : t.clue === null && !t.avoid) &&

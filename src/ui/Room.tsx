@@ -1,3 +1,4 @@
+import { isRoute } from '../game/trip'
 import { TripBoard, TripBrief, TripClue } from './Trip'
 import { useState, useEffect } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -51,9 +52,10 @@ export function Lobby({
   room: Room
   exit: () => void
   start: () => void
-  trip: () => void
+  trip: (route?: string) => void
   join: boolean
 }) {
+  const [route, setRoute] = useState('')
   const [roadTrip, setTrip] = useState(false)
   const [pin, setPin] = useState('')
   const url = new URL(location.href)
@@ -113,7 +115,29 @@ export function Lobby({
               </button>
             </div>
             {roadTrip ? (
-              <TripBrief />
+              <>
+                <TripBrief />
+                <div className="postcardCode">
+                  <label htmlFor="tripRoute">
+                    Route code{' '}
+                    <small>
+                      {route && !isRoute(route)
+                        ? 'Use two letters and two digits'
+                        : 'Optional · Play a friend’s route'}
+                    </small>
+                  </label>
+                  <input
+                    id="tripRoute"
+                    placeholder="DL44"
+                    maxLength={4}
+                    value={route}
+                    autoComplete="off"
+                    onChange={(e) =>
+                      setRoute(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                    }
+                  />
+                </div>
+              </>
             ) : (
               <>
                 <BrakeGuide />
@@ -122,7 +146,11 @@ export function Lobby({
                 </p>
               </>
             )}
-            <button className="main full" onClick={roadTrip ? trip : start}>
+            <button
+              className="main full"
+              disabled={roadTrip && !!route && !isRoute(route)}
+              onClick={roadTrip ? () => trip(route || undefined) : start}
+            >
               {roadTrip ? 'Start road trip' : 'Start drive'} <ArrowRight size={18} />
             </button>
           </div>

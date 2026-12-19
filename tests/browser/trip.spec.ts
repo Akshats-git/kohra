@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
 
 test('two players call signs, change lanes, swap seats and rematch', async ({
@@ -28,6 +29,10 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
   await guide.goto('/?room=' + code)
   await expect(guide.getByText("You're connected")).toBeVisible()
   await driver.getByRole('button', { name: /Road trip/ }).click()
+  await driver.getByLabel('Route code').fill('DL4')
+  await expect(driver.getByText('Start road trip')).toBeDisabled()
+  await driver.getByLabel('Route code').fill('dl44')
+  await driver.clock.fastForward(250)
   await save(driver, 'lobby')
   await driver.getByText('Start road trip').click()
   const screens = [
@@ -102,6 +107,22 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
     await expect(driver.locator('.tripTitle strong')).toHaveText((leg + 1) * 4 + '/12')
     await save(driver, leg + '-ticket')
     await save(guide, leg + '-ticket-mobile')
+    if (leg === 2) {
+      const cards = await Promise.all(
+        [driver, guide].map(async (page) => {
+          await expect(page.locator('.ticketCode')).toHaveText('Route · DL44')
+          const file = page.waitForEvent('download')
+          await page.getByText('Save postcard').click()
+          const card = await file
+          expect(card.suggestedFilename()).toBe('kohra-DL44.png')
+          if (process.env.KOHRA_STILLS && page === guide) await card.saveAs('work/kohra-DL44.png')
+          const bytes = await readFile(await card.path())
+          expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1080, 1350])
+          return bytes
+        }),
+      )
+      expect(cards[0].equals(cards[1])).toBe(true)
+    }
     await driver.locator('.ticket .main').click()
   }
   await expect(driver.getByText('Leg 1 · Murthal')).toBeVisible()

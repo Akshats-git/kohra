@@ -1,9 +1,12 @@
+import { useState } from 'react'
+import { tripCard } from './tripCard'
 import {
   ArrowLeftRight,
   ArrowRight,
   Check,
   CircleParking,
   Flag,
+  Download,
   Milestone,
   OctagonAlert,
   Radio,
@@ -52,7 +55,7 @@ export function TripBrief() {
         <Milestone />
         <div>
           <b>Three legs to Delhi · Swap seats</b>
-          <p>The phone calls a sign to take or avoid. Tap a sign or press A / D at each gate.</p>
+          <p>Listen for “Take” or “Avoid”. Tap a sign or press A/D at both gates.</p>
         </div>
       </div>
       <div>
@@ -60,8 +63,8 @@ export function TripBrief() {
         <div>
           <b>Two signs, then a surprise stop</b>
           <p>
-            Hold Space to slow. Tap again at the obstacle. Each sign earns 1 point, a safe stop
-            earns 2.
+            Hold Space to slow. Tap again at the obstacle. Earn 1 point per sign and 2 per safe
+            stop.
           </p>
         </div>
       </div>
@@ -226,6 +229,7 @@ export function TripBoard({
   code: string
   linked: boolean
 }) {
+  const [failed, setFailed] = useState(false)
   const last = t.leg === stops.length - 1
   const run = stopping(event)
   const total = score(t.history)
@@ -239,7 +243,9 @@ export function TripBoard({
             <Award size={17} />{' '}
             {last ? 'Road trip complete' : `Leg ${t.leg + 1} of 3 · ${stops[t.leg]}`}
           </label>
-          <span className="ticketCode">NH 44 · {code}</span>
+          <span className="ticketCode">
+            {last && (linked || !advance) ? 'Route · ' + t.route : 'NH 44 · ' + code}
+          </span>
         </div>
         <div className="between tripTitle">
           <h2>
@@ -312,7 +318,9 @@ export function TripBoard({
             </b>
             <p>
               {!linked && advance
-                ? 'Reconnect the phone using the room code above.'
+                ? code
+                  ? 'Reconnect the phone using the room code above.'
+                  : 'Connection lost. Open a new room from the main menu.'
                 : last
                   ? 'Pass the phone and trade places for a rematch.'
                   : 'Pass the phone to the driver. Watch for “Avoid” on the next leg.'}
@@ -328,9 +336,28 @@ export function TripBoard({
             Waiting for the driver
           </div>
         )}
-        <button className="textbutton" onClick={exit}>
-          {advance ? 'Main menu' : 'Leave room'}
-        </button>
+        <div className="ticketActions">
+          {last && (
+            <button
+              className="textbutton"
+              onClick={() => {
+                const url = tripCard(t, award(t))
+                setFailed(!url)
+                if (!url) return
+                const link = document.createElement('a')
+                link.href = url
+                link.download = 'kohra-' + t.route + '.png'
+                link.click()
+              }}
+            >
+              <Download size={16} /> Save postcard
+            </button>
+          )}
+          <button className="textbutton" onClick={exit}>
+            {advance ? 'Main menu' : 'Leave room'}
+          </button>
+        </div>
+        {failed && <div role="alert">Image export unavailable.</div>}
       </section>
     </div>
   )

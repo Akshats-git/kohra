@@ -477,3 +477,73 @@
     font-size: 32px;
   }
 }
+.postcardCode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0 5px;
+}
+.postcardCode input {
+  width: 90px;
+  text-align: center;
+  border: 1px solid #96b1c770;
+  background: #07141d;
+  border-radius: 9px;
+  font: 500 21px/1.8 var(--mono);
+  color: #ffcf79;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+.postcardCode label {
+  font-size: 11px;
+}
+.postcardCode small {
+  display: block;
+  color: #bad1dc;
+  letter-spacing: 0;
+  font:
+    500 13px/1.6 'Manrope Variable',
+    sans-serif;
+  text-transform: none;
+}
+.ticketActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+.ticketActions .textbutton {
+  margin-inline: 0;
+}
+.ticketActions .textbutton:first-child:not(:only-child) {
+  color: #8fe9d4;
+}
+@media (max-height: 600px) {
+  .postcardCode {
+    padding: 7px 0 0;
+  }
+  .tripBrief {
+    margin: 10px 0;
+    gap: 9px;
+  }
+  .lobby .modeChoice {
+    margin-top: 8px;
+  }
+}
+
+@media (max-height: 585px) {
+  .lobby:has(.tripBrief) {
+    padding-block: 12px;
+  }
+  .lobby:has(.tripBrief) h2 {
+    margin-block: 2px 9px;
+  }
+  .tripBrief p {
+    font-size: 13px;
+  }
+  .lobby:has(.tripBrief) .main {
+    height: 48px;
+  }
+}
