@@ -46,6 +46,32 @@ export function score(seconds, rate, beats) {
   ]) {
     voice(time, 0.7, hz, 0.19, 0.004, 7, 0.23)
   }
+  // Tyres across the divider. A filtered noise sweep crosses the camera
+  // 3.4 and 10.05 seconds into the scripted drive, after its 3 s countdown.
+  let seed = 44
+  for (const [offset, pitch] of [
+    [6.4, 645],
+    [13.05, 445],
+  ]) {
+    let low = 0,
+      high = 0
+    const start = Math.round((beats.retry + offset - 1.5) * rate)
+    for (let i = 0; i < rate * 3; i++) {
+      const t = i / rate - 1.5
+      const envelope = Math.max(0, 1 / (1 + 10 * t * t) - 1 / 23.5)
+      const centre = pitch * (1 - 0.1 * Math.tanh(t * 5))
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      const noise = seed / 2147483648 - 1
+      low += ((noise - low) * tau * centre * 0.48) / rate
+      high += ((noise - high) * tau * centre * 2.3) / rate
+      samples[start + i] += 0.24 * envelope * (high - low)
+    }
+  }
+  if (beats.vote !== undefined) {
+    voice(beats.vote + 3, 0.25, 440, 0.11, 0.01, 3)
+    voice(beats.vote + 5, 0.25, 554.37, 0.11, 0.01, 3)
+    voice(beats.vote + 7.1, 0.8, 659.25, 0.12, 0.01, 2)
+  }
   for (const time of [beats.crash, beats.impact]) {
     voice(time, 1.8, 57, 0.26, 0.009, 3, 0.65)
     voice(time, 0.83, 96, 0.16, 0.01, 6, 0.22)

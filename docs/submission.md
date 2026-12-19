@@ -10,11 +10,11 @@ One friend drives a 3D stretch of NH 44 on a laptop. The other scans a QR code a
 
 In the scripted demo, the first drive ends in a 47 km/h impact. On the same road the navigator calls *Slow down* 12.2 simulated seconds before the truck appears. The driver slows to about 50 km/h and stops **7.1 m clear**. We deliberately held the brake delay at 1.00 s both times.
 
-The phone starts a split-screen replay synchronized at first sight. Each friend can save a comparison image locally. The game uses a simplified braking model and gives no real-world speed advice.
+The phone starts a split-screen replay synchronized at first sight. Then **Stop or hit?** gives both friends the same close call at a surprise speed. Each locks in a prediction before seeing the other's choice. The game animates the result and shows where the available road went. Each friend can save their two recorded attempts locally. The game uses a simplified braking model and gives no real-world speed advice.
 
 ## Where AWS fits
 
-AWS open-source **Cedar** decides who can act in a room. In the film the local WebSocket relay accepts the navigator's early warning and shared replay. When the same phone tries to publish the driver's result, Cedar refuses. Both players see the decision.
+AWS open-source **Cedar** decides who can act in a room. In the film the local WebSocket relay accepts the navigator's early warning and shared replay. When the same phone tries to publish the driver's result, Cedar refuses. Both players see the decision. Cedar also limits predictions to seated players after a drive.
 
 The [optional AWS stack](aws.md) uses API Gateway, Lambda, DynamoDB and Amazon Verified Permissions with the same policies. The film runs locally. The replay works without a cloud account.
 

@@ -13,7 +13,9 @@ Start `npm run play` on a trusted network. Host on a laptop and scan the QR with
 3. **Choose Second chance.** The road, fog and hidden truck stay in place. Both players start fresh. **New road** would randomize the stretch and clear the prior attempt.
 4. **Watch the forecast.** Call **Bend right** in the first bank. At 70 km/h, the one-second estimate is 57.3 m. The first bank gives 68 m of visibility. As the windscreen clears, the phone receives a second forecast of 40 m and shows **17.3 m short**. Tap **Slow down**.
 
-![The phone updates its forecast as the driver responds](navigator.jpg)
+![Passing headlights on the far carriageway as the navigator calls the bend](traffic.jpg)
+
+![The forecast changes to a shortfall while the windscreen clears](navigator.jpg)
 
 5. **Respond.** Hold Space for about a second, release near 50 km/h, then tap Space when the truck appears. The live estimate uses rounded speed and an assumed delay. The replay uses the driver's unrounded speed and actual delay.
 6. **Compare attempts.** Under **Both drives**, each car retains its own timing, including any missed brake. The clock starts when the truck appeared in each drive. The key call is the first slowdown request, or the first call if there was no slowdown request. The lead time runs from receipt on the driver's device to first sight, in simulation time. In the scripted film the warning leads by 12.2 s and both brake delays are 1.00 s. Human timing will vary.
@@ -23,11 +25,12 @@ Start `npm run play` on a trusted network. Host on a laptop and scan the QR with
 7. **Save drives.** Tap the download button on either device. The 1080 × 1350 PNG contains both attempts, even after a hypothetical speed adjustment. It omits the room code and stays on the device.
 8. **Watch together.** Tap **Play on driver’s screen** on the phone to launch the 3D comparison. The driver can also tap **Watch in 3D**. To test a different entry speed with the latest brake delay, go back and select **What if**.
 9. **Inspect the relay.** Return to the results and open **Cedar**. Find the warning, result and comparison for the second drive. On the phone, tap **Try to publish the driver's result**. The relay asks the policy engine and records a **Deny**. On the deployed stack that engine is [Amazon Verified Permissions](aws.md). Locally it is the Cedar WebAssembly engine with the same policies.
-10. **Show the stack.** On the menu, open **Built on AWS · See how** for the architecture. On a deployed stack the CloudWatch dashboard **Kohra** shows the round's sockets, relay invocations and DynamoDB writes.
+10. **Predict together.** Open **Stop or hit?** on both screens. Pick **Hit** on the phone. The driver sees that the navigator has chosen. Pick **Stop** on the laptop and watch the car approach the truck. Both screens now show both choices. The speed varies between runs, so either prediction can win. The reveal uses the delay shown in the question.
+11. **Show the stack.** On the menu, open **Built on AWS · See how** for the architecture. On a deployed stack the CloudWatch dashboard **Kohra** shows the round's sockets, relay invocations and DynamoDB writes.
 
 ![The navigator starts the windshield comparison on the driver's screen](split.jpg)
 
-## Reproduce the 89-second film
+## Reproduce the 99-second film
 
 From the project root, install dependencies with `npm ci`. Install FFmpeg with libx264, AAC and the loudnorm filter. Run `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing Chromium executable.
 
@@ -36,8 +39,8 @@ npm run demo:record
 npm run demo:cut
 ```
 
-- **Record** builds the app and opens two Chromium clients through the local relay on port 4492. Playwright tests the radio, drives twice with keyboard inputs, calls the bend and the slowdown, saves the phone's PNG, starts the comparison by touch and tests the refusal in Cedar activity. It checks both brake delays, both outcomes and all three policy names shown for the retry. Browser clocks advance at 24 frames per simulated second. Allow several minutes. This produces the silent 1280 × 720 `work/kohra-rehearsal.mp4`, `work/timing.json`, `work/menu.jpg`, `work/cedar.png`, `work/architecture.png` and `work/kohra-two-drives.png`.
-- **Cut** uses those files to render captions and an original instrumental score. The output is `work/kohra-demo.mp4`, a 1600 × 900 H.264/AAC film. Rerun this step alone to change captions or sound. The radio check starts at 0:11, the first approach at 0:16, the retry at 0:25, the windshield comparison at 0:58, the Cedar walkthrough at 1:05 and the exported image at 1:17.
+- **Record** builds the app and opens two Chromium clients through the local relay on port 4492. Playwright tests the radio, drives twice with keyboard inputs, calls the bend and the slowdown, saves the phone's PNG, starts the comparison by touch, tests the refusal in Cedar activity and plays a prediction on both screens. It checks both brake delays, both outcomes and the three policy names shown before the prediction. Browser clocks advance at 24 frames per simulated second. Allow several minutes. This produces the silent 1280 × 720 `work/kohra-rehearsal.mp4`, `work/timing.json`, `work/menu.jpg`, `work/cedar.png`, `work/architecture.png` and `work/kohra-two-drives.png`.
+- **Cut** uses those files to render captions and an original instrumental score. The output is `work/kohra-demo.mp4`, a 1600 × 900 H.264/AAC film. Rerun this step alone to change captions or sound. The radio check starts at 0:11, the first approach at 0:16, the retry at 0:25, the windshield comparison at 0:58, the Cedar walkthrough at 1:05, the prediction at 1:17 and the exported image at 1:27. The cut checks each footage transition and saves a thumbnail at `work/kohra-cover.jpg`.
 
 ### Record the deployed stack
 

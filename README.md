@@ -16,6 +16,14 @@ In the scripted demo the first attempt holds 70 km/h and hits the truck at **47 
 
 Both friends can launch the 3D comparison. Choose **Both drives** to line up the recorded attempts at first sight. **What if** tests another entry speed. **Save drives** downloads a [PNG of the two actual attempts](docs/two-drives.png) and the key call, even if you've moved the slider. It leaves out the room code.
 
+## Stop or hit?
+
+One more decision after the drive. Pick **Stop or hit?** on either screen to try a surprise entry speed in the same fog. The game chooses a close call and shows the brake delay up front. If the driver never braked or the delay exceeded four seconds, the challenge uses a labelled one-second assumption.
+
+Each seat gets one pick. The other player sees **Your turn** and finds out what you chose only after making their own prediction. An animated replay shows the distance travelled before braking, the braking distance and the outcome. You can play solo, skip the challenge or start the next drive at any time.
+
+![Both players compare their predictions on the same stretch of road](docs/prediction.jpg)
+
 ## Built on AWS
 
 The film shows **Cedar**, the AWS open-source authorization engine, running on the local relay. The phone can send a warning and start a replay. When it tries to publish the driver's result, Cedar refuses and both screens show [the decision](docs/cedar.png). Try it from the Cedar button on the results screen.
@@ -30,7 +38,7 @@ The diagram describes the optional cloud deployment in [template.yaml](template.
 | **API Gateway (WebSocket)** | Carries every room message: driver telemetry at 5 Hz, the navigator's radio calls and shared replays. Phones join by QR from any network. |
 | **AWS Lambda: relay** | Runs the room logic in [server/relay/core.ts](server/relay/core.ts), the same code the local server uses. |
 | **Amazon DynamoDB** | Holds rooms and seats. Conditional writes enforce one navigator per room, newer-state-only and one practice call. TTL clears old rooms. |
-| **Amazon Verified Permissions** | Stores four Cedar policies and decides every action by seat and phase. A phone that tries to publish the driver's result is **denied**, and both players see the refusal in the room log. |
+| **Amazon Verified Permissions** | Stores five Cedar policies and decides every action by seat and phase. A phone that tries to publish the driver's result is **denied**, and both players see the refusal in the room log. |
 | **AWS Lambda: debrief** | Rechecks the drive's three numbers and picks the lesson in code. |
 | **Amazon Bedrock (Nova Micro)** | Writes one co-driver sentence. Any number it quotes must match the computed physics, or the line is dropped. |
 | **Amazon CloudWatch** | A `Kohra` dashboard plus 7-day logs for both functions. |
@@ -58,7 +66,7 @@ You'll need Node.js 22.14 or newer and a WebGL 2 browser for the driver. Run `np
 | Accelerate | W or ↑ | Hold Gas |
 | Pause | Esc | Pause |
 
-Release both pedals to hold speed. Once the truck appears, one brake press commits to a full stop. The navigator never sees the truck, only the road, the fog and the stopping estimate.
+Hold a pedal through the countdown to start with it engaged. Release both pedals to hold speed. Once the truck appears, one brake press commits to a full stop. During the approach the navigator sees the road, the fog and the stopping estimate. The truck location stays hidden. A car and van pass on the other side of the median, with light and sound following their movement. Reduced-motion mode omits the passing vehicles.
 
 ## Deploy to AWS
 
@@ -80,7 +88,7 @@ npm run build
 npm run test:browser        # 4 Playwright journeys against the local relay
 ```
 
-Six additional checks run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) is a separate smoke test for a deployed stack.
+Eight additional checks run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) is a separate smoke test for a deployed stack.
 
 ## Demo film
 

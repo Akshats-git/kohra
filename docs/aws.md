@@ -29,7 +29,7 @@ The browser sends a keepalive every four minutes because API Gateway closes WebS
 
 ## Permissions: Amazon Verified Permissions
 
-The policy store holds four static Cedar policies. They are the same text as [server/policies.ts](../server/policies.ts), and [tests/template.test.ts](../tests/template.test.ts) fails if the two drift apart.
+The policy store holds five static Cedar policies. They are the same text as [server/policies.ts](../server/policies.ts), and [tests/template.test.ts](../tests/template.test.ts) fails if the two drift apart.
 
 | Policy | Who | When |
 | --- | --- | --- |
@@ -37,6 +37,7 @@ The policy store holds four static Cedar policies. They are the same text as [se
 | `driver-telemetry` | driver | always (state and the final result) |
 | `early-warning` | current navigator | during the drive, before the truck is visible |
 | `post-drive-comparison` | current navigator | on the results screen |
+| `blind-prediction` | driver or current navigator | on the results screen |
 
 For each action the relay calls `IsAuthorized` with facts it derived itself:
 
@@ -47,6 +48,12 @@ For each action the relay calls `IsAuthorized` with facts it derived itself:
 The relay derives the seat from the socket and checks the latest accepted driver state. An error or timeout counts as a denial. The driver still owns the simulation and its telemetry. Cedar controls permissions and does not detect cheating by the driver.
 
 The room log (**Cedar** on the results screen) shows each decision with its policy, the time the engine took, and **Deny** rows. Use **Try to publish the driver's result** on the phone to watch the policy store refuse a forged result. The driver's matching button tries to start the navigator's comparison.
+
+### One prediction per seat
+
+The driver publishes a small variant number alongside the finished drive. Both clients calculate the same hypothetical entry speed. A prediction sends only the result sequence and one choice, `stop` or `hit`. The relay asks Cedar to check the seat and phase. A conditional write checks the current socket, result sequence, phase and whether this seat has already answered.
+
+The relay sends each seat its own choice. The other choice appears as `locked` until that seat answers too. A replacement phone inherits the navigator seat's existing pick for this result. Each new driver state removes both picks. The log identifies the seat and policy without recording the answer. This is a casual challenge with a known physics model. Players can still calculate the result independently or look at each other's screens.
 
 ## Debrief: HTTP API, Lambda, Bedrock
 

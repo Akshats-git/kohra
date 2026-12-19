@@ -155,6 +155,26 @@ try {
         await driver.getByLabel('Close activity').click()
         await guide.getByLabel('Close activity').tap()
       }
+      if (offset === 18 * fps) {
+        for (const page of clients) await page.getByRole('button', { name: 'Stop or hit?' }).click()
+        expect(await guide.locator('.guessNumbers').textContent()).toEqual(
+          await driver.locator('.guessNumbers').textContent(),
+        )
+      }
+      if (offset === 21 * fps) {
+        await guide.getByRole('button', { name: 'Hit', exact: true }).tap()
+        await expect(driver.locator('.prediction')).toContainText('Navigator has chosen')
+      }
+      if (offset === 23 * fps) {
+        await driver.getByRole('button', { name: 'Stop', exact: true }).click()
+        await expect(guide.locator('.lockedPicks')).toContainText('DriverStop')
+        await expect(driver.locator('.lockedPicks')).toContainText('NavigatorHit')
+      }
+      if (offset === 28 * fps) {
+        const verdict = await driver.locator('.guessDetails strong').innerText()
+        await expect(guide.locator('.guessDetails strong')).toHaveText(verdict)
+        for (const page of clients) await page.getByLabel('Close prediction').click()
+      }
     }
     await step(i)
     if (sawTruck === -1 && (await driver.getByText('Brake now').isVisible())) sawTruck = i
@@ -163,7 +183,7 @@ try {
       await expect(guide.locator('.report')).toBeVisible()
     }
     await capture()
-    if (finished !== -1 && i - finished >= fps * 18) break
+    if (finished !== -1 && i - finished >= fps * 29) break
   }
   for (const page of clients) {
     // The cut quotes this run. Fail if simulation or input changes invalidate the captions.
@@ -187,6 +207,7 @@ try {
       sawTruck,
       finished,
       cloud: !!cloud,
+      predictions: true,
       engine,
       debrief,
       line,

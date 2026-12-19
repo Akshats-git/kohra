@@ -8,9 +8,8 @@ import { score } from './score.mjs'
 const video = 'work/kohra-rehearsal.mp4'
 const dir = '.build/film'
 mkdirSync(dir, { recursive: true })
-const { fps, lobby, firstSight, crash, retry, finished, sawTruck, cloud, line } = JSON.parse(
-  readFileSync('work/timing.json', 'utf8'),
-)
+const { fps, lobby, firstSight, crash, retry, finished, sawTruck, cloud, line, predictions } =
+  JSON.parse(readFileSync('work/timing.json', 'utf8'))
 // A recording of the deployed stack gets the AWS chapters and, when present,
 // the real CLI answers saved by scripts/aws-proof.mjs.
 const proof =
@@ -223,6 +222,22 @@ if (proof) {
       .join('')}</div>`,
   )
 }
+let vote
+if (predictions) {
+  vote = chapters.reduce((n, ch) => n + Math.round(ch.length * fps), 0) / fps
+  play(
+    result + 18,
+    result + 23,
+    '13 / Stop or hit?',
+    'Same fog. A new speed. <b>Would you stop?</b> Each friend gets one private pick.',
+  )
+  play(
+    result + 23,
+    result + 28,
+    '14 / The reveal',
+    '<b>Now both picks are visible.</b> The same braking model settles the question.',
+  )
+}
 card(
   6,
   'After the drive / Save both attempts',
@@ -270,18 +285,24 @@ const ffmpeg = (args) =>
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
     stdio: 'inherit',
   })
+// A seek between frames can leave the overlay starting one frame late.
+// Align each input to zero, then sample the actual first frame of each cut.
+const starts = []
 let total = 0
 for (const [i, { start, length, focus }] of chapters.entries()) {
   const count = Math.round(length * fps)
   const input = ['-loop', '1', '-framerate', String(fps), '-i', `${dir}/card${i}.png`]
   if (start !== undefined) {
+    starts.push({ frame: total, focus })
     input.push(
       '-ss',
       String(start),
       '-i',
       video,
       '-filter_complex',
-      focus ? '[1:v]crop=912:720:0:0[v];[0:v][v]overlay=594:90' : '[0:v][1:v]overlay=160:68',
+      focus
+        ? '[1:v]setpts=PTS-STARTPTS,crop=912:720:0:0[v];[0:v][v]overlay=594:90'
+        : '[1:v]setpts=PTS-STARTPTS[v];[0:v][v]overlay=160:68',
     )
   }
   ffmpeg([
@@ -305,6 +326,8 @@ const rate = 44100
 writeFileSync(
   dir + '/audio.raw',
   score(total / fps, rate, {
+    retry: lead + second,
+    vote,
     warning: lead + second + 10,
     crash: lead + crash / fps - 0.95,
     sight: lead + sight,
@@ -341,4 +364,54 @@ ffmpeg([
   '+faststart',
   'work/kohra-demo.mp4',
 ])
-console.log('Saved work/kohra-demo.mp4')
+// Check the footage rectangle for detail rather than relying on the title
+// or border, which are still visible when a source clip is missing.
+const width = 320,
+  height = 180
+const sample = execFileSync(
+  'ffmpeg',
+  [
+    '-v',
+    'error',
+    '-xerror',
+    '-i',
+    'work/kohra-demo.mp4',
+    '-an',
+    '-vf',
+    `select='${starts.map((s) => 'eq(n,' + s.frame + ')').join('+')}',scale=${width}:${height}`,
+    '-fps_mode',
+    'passthrough',
+    '-pix_fmt',
+    'gray',
+    '-f',
+    'rawvideo',
+    '-',
+  ],
+  { maxBuffer: width * height * (starts.length + 1) },
+)
+if (sample.length !== width * height * starts.length)
+  throw new Error('Missing a chapter in the demo')
+for (const [i, { frame, focus }] of starts.entries()) {
+  let brightest = 0
+  for (let y = 22; y < 158; y++)
+    for (let x = focus ? 125 : 37; x < (focus ? 297 : 283); x++) {
+      brightest = Math.max(brightest, sample[(i * height + y) * width + x])
+    }
+  if (brightest < 95) throw new Error('Empty footage at frame ' + frame)
+}
+ffmpeg([
+  '-ss',
+  '3.95',
+  '-i',
+  'work/kohra-demo.mp4',
+  '-frames:v',
+  '1',
+  '-q:v',
+  '2',
+  'work/kohra-cover.jpg',
+])
+console.log(
+  'Checked',
+  starts.length,
+  'video cuts. Saved work/kohra-demo.mp4 and work/kohra-cover.jpg',
+)
