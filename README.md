@@ -1,22 +1,26 @@
 # Kohra
 
-**One drives. One guides.** A two-player browser game about the hardest second of a winter drive: the moment a stopped truck appears out of the fog.
+**One drives. One guides.** A two-player browser game set on a foggy winter drive to Delhi. Can a passenger change the ending before either friend sees the truck?
 
 ![Kohra's night highway and game menu](docs/night-drive.jpg)
 
 ## Why fog
 
-Fog and mist were behind **34,262 road crashes and 14,583 deaths in India in 2022**, about 40 lives a day, and the toll rose from 13,372 the year before ([MoRTH, *Road Accidents in India 2022*, via PTI](https://deccanherald.com/india/fog-ahead-experts-say-refrain-from-speeding-use-blinkers-be-attentive-2834194)). In fog, the road you can see shrinks faster than the road you need to stop. Stopping distance grows with the square of speed.
+India recorded **34,262 crashes and 14,583 deaths in foggy or misty conditions** in 2022. The figures describe the weather at the time of the crashes. See [MoRTH, *Road Accidents in India 2022*, table 3.8](https://morth.nic.in/sites/default/files/RA_2022_30_Oct.pdf?ref=dataforindia.com#page=70).
 
-Kohra makes that invisible maths felt. The driver steers a 3D highway towards Delhi on a laptop. A friend joins from any phone, sees the fog bank ahead and a live stopping estimate (“17.3 m short”), and can radio a warning before the truck is visible. After the drive, both players replay **the same brake delay at two speeds** and see one car stop and the other crash.
+Two students are driving back to Delhi after exams. The first fog bank lifts. The driver can see farther, but the navigator's phone already shows another bank ahead. At 70 km/h with a one-second delay, the game's forecast changes from **10.7 m clear** to **17.3 m short**. When would you call your friend?
 
 ![Two windshields show the same brake delay at two speeds alongside the navigator's replay controls](docs/split.jpg)
 
-In our demo the first attempt holds 70 km/h and hits the truck at **47 km/h**. On the **Second chance**, the navigator calls *Slow down*. The driver slows to about 50 km/h, brakes after the same 1.00 s, and stops **7.1 m clear**.
+In the scripted demo the first attempt holds 70 km/h and hits the truck at **47 km/h**. On the **Second chance**, the navigator calls *Slow down*. The call arrives 12.2 simulated seconds before the truck appears. The driver slows to about 50 km/h, brakes after the same 1.00 s, and stops **7.1 m clear**.
+
+Both friends can launch the 3D comparison. Choose **Both drives** to line up the recorded attempts at first sight. **What if** tests another entry speed. **Save drives** downloads a [PNG of the two actual attempts](docs/two-drives.png) and the key call, even if you've moved the slider. It leaves out the room code.
 
 ## Built on AWS
 
-One CloudFormation template ([template.yaml](template.yaml)) deploys the whole game to Mumbai (`ap-south-1`) with `npm run deploy`.
+The film shows **Cedar**, the AWS open-source authorization engine, running on the local relay. The phone can send a warning and start a replay. When it tries to publish the driver's result, Cedar refuses and both screens show [the decision](docs/cedar.png). Try it from the Cedar button on the results screen.
+
+The diagram describes the optional cloud deployment in [template.yaml](template.yaml). It uses the same room logic and Cedar policies. The local demo works without an AWS account.
 
 ![Architecture: CloudFront and S3 serve the game; API Gateway WebSockets feed a Lambda relay backed by DynamoDB and Amazon Verified Permissions; an HTTP API feeds a Lambda debrief that calls Amazon Bedrock; CloudWatch watches all of it](docs/architecture.png)
 
@@ -35,9 +39,9 @@ Open **Built on AWS · See how** on the menu for the same diagram in the game. P
 
 ### What the cloud is trusted with
 
-- **Seats, not screens.** The relay derives every identity from the socket and every phase from the driver's last accepted state. Messages can't choose a role, a room or a context. Cedar decides, and an unavailable policy store denies.
+- **Seat checks.** The relay derives every identity from the socket and every phase from the driver's last accepted state. The relay builds the authorization context. Cedar decides, and an unavailable policy store denies.
 - **Physics stays in code.** Stopping distances come from one analytical model ([src/game/drive.ts](src/game/drive.ts)). Bedrock may choose between two applicable lessons and phrase one line, and [checkLine](src/game/review.ts) rejects any number it invents.
-- **No personal data.** The debrief receives speed, visibility and brake delay, nothing else. Rooms hold a random player ID per socket and expire within hours.
+- **Minimal replay input.** The debrief receives speed, visibility and brake delay, nothing else. Rooms hold a random player ID per socket and have a time to live for cleanup.
 
 ## Play
 
@@ -58,12 +62,12 @@ Release both pedals to hold speed. Once the truck appears, one brake press commi
 
 ## Deploy to AWS
 
-This creates billable resources (mostly free-tier sized: on-demand DynamoDB, Lambda, API Gateway, CloudFront). Sign in, then pass the account you expect so the script refuses any other:
+Deploying creates a public site and billable resources. Check the account and budget first. The script requires the expected account number.
 
 ```sh
-aws login --profile kohra            # or any profile with admin rights for the demo account
+aws login --profile kohra
 npm run deploy -- --account 123456789012
-KOHRA_URL=https://<id>.cloudfront.net npm run test:cloud
+KOHRA_URL=$(node -p "require('./.build/outputs.json').SiteUrl") npm run test:cloud
 ```
 
 The script bundles both Lambdas, deploys the stack, builds the game with the WebSocket address, uploads it to S3 and invalidates CloudFront. `--model none` skips Bedrock. Cleanup steps are in [docs/aws.md](docs/aws.md#clean-up).
@@ -71,12 +75,12 @@ The script bundles both Lambdas, deploys the stack, builds the game with the Web
 ## Verify
 
 ```sh
-npm test                    # 40 unit tests: physics, replay, Cedar, relay, reviewer, template
+npm test                    # physics, replay, Cedar, relay, reviewer and template checks
 npm run build
 npm run test:browser        # 4 Playwright journeys against the local relay
 ```
 
-The relay scenarios also run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) plays a full round through the deployed stack, including the refused forgery.
+Six additional checks run against **DynamoDB Local** when you set `KOHRA_DYNAMO_ENDPOINT` (see [tests/dynamo.test.ts](tests/dynamo.test.ts)). [tests/template.test.ts](tests/template.test.ts) checks that Verified Permissions stores exactly the policies the local Cedar engine enforces. [tests/browser/cloud.spec.ts](tests/browser/cloud.spec.ts) is a separate smoke test for a deployed stack.
 
 ## Demo film
 

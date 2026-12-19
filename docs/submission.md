@@ -1,44 +1,23 @@
 # Kohra · One driver, one second, two endings
 
-## The problem
+Two students are driving back to Delhi after exams. The fog lifts. On the passenger's phone, a warning appears for a denser patch ahead. Will they speak up while the road still looks clear?
 
-Every winter, fog turns North India's highways into a guessing game. In 2022 fog and mist were linked to **34,262 crashes and 14,583 deaths** in India ([MoRTH via PTI](https://deccanherald.com/india/fog-ahead-experts-say-refrain-from-speeding-use-blinkers-be-attentive-2834194)). Drivers know they should slow down, but it's hard to feel why: in the game's braking model, a one-second reaction plus braking from 70 km/h needs about 57 m of road, and dense fog may show you 40.
+India recorded **34,262 crashes and 14,583 deaths in foggy or misty conditions** in 2022. [MoRTH, Road Accidents in India 2022, table 3.8](https://morth.nic.in/sites/default/files/RA_2022_30_Oct.pdf?ref=dataforindia.com#page=70). We wanted two friends to experience how much of a stop is decided before an obstacle comes into view.
 
-## What we built
+## Play together
 
-Kohra is a two-player browser game set on NH 44 into Delhi:
+One friend drives a 3D stretch of NH 44 on a laptop. The other scans a QR code and gets the bend and a changing visibility forecast on a phone. Neither sees the stopped truck in advance. For a one-second delay at 70 km/h, the forecast changes from **10.7 m clear** to **17.3 m short** as the first fog bank clears.
 
-- **The driver** steers a 3D, fog-lit highway on a laptop.
-- **The navigator** joins by scanning a QR code with any phone. They see the fog bank ahead and a live estimate ("17.3 m short"), and can radio *Slow down* before the truck is visible.
-- **After the drive**, both screens replay the run beside the same brake delay at a different speed, or beside their previous attempt on the same road. One car stops, one crashes.
+In the scripted demo, the first drive ends in a 47 km/h impact. On the same road the navigator calls *Slow down* 12.2 simulated seconds before the truck appears. The driver slows to about 50 km/h and stops **7.1 m clear**. We deliberately held the brake delay at 1.00 s both times.
 
-In our film, the first attempt hits the truck at 47 km/h. On the second, the navigator calls early and the same one-second brake stops 7.1 m clear.
+The phone starts a split-screen replay synchronized at first sight. Each friend can save a comparison image locally. The game uses a simplified braking model and gives no real-world speed advice.
 
 ## Where AWS fits
 
-**Play it:** *(CloudFront URL)*
+AWS open-source **Cedar** decides who can act in a room. In the film the local WebSocket relay accepts the navigator's early warning and shared replay. When the same phone tries to publish the driver's result, Cedar refuses. Both players see the decision.
 
-One CloudFormation template deploys it to `ap-south-1`:
+The [optional AWS stack](aws.md) uses API Gateway, Lambda, DynamoDB and Amazon Verified Permissions with the same policies. The film runs locally. The replay works without a cloud account.
 
-- **CloudFront + S3** serve the game.
-- **API Gateway WebSockets → Lambda** run each room, with rooms and seats in **DynamoDB**. Conditional writes keep one navigator per room and stop late frames from overwriting newer ones.
-- **Amazon Verified Permissions** evaluates four Cedar policies on every action, by seat and phase. In the demo the phone tries to publish the driver's result and the policy store **denies** it. The refusal shows up in both players' room logs.
-- **Lambda + Amazon Bedrock (Nova Micro)** write a one-line co-driver debrief. The physics and the lesson are computed in code, and any number the model writes must match them.
-- **CloudWatch** has a dashboard and logs for both functions.
+## Tools and credits
 
-The same relay code runs offline with in-memory rooms and the Cedar WebAssembly engine, so the game also works on a LAN with no account.
-
-## Build quality
-
-- 40 unit tests and 4 Playwright journeys.
-- The relay scenarios also run against DynamoDB Local.
-- A cloud smoke test plays a full round through the deployed stack.
-- The demo film is recorded from two real browser clients, frame by frame. Nothing is mocked or composited into the UI.
-
-## AI coding tools
-
-OpenAI Codex and Anthropic Claude Code assisted with research, implementation, tests, infrastructure and demo editing.
-
-## Credits
-
-React, TypeScript, Vite, Three.js, ws, Cedar, the AWS SDK for JavaScript, Lucide, qrcode.react, Fontsource, Playwright and FFmpeg. See [package.json](../package.json) and [public/THIRD_PARTY.txt](../public/THIRD_PARTY.txt). The game is a simplified model and gives no real-world speed advice.
+OpenAI Codex and Anthropic Claude Code assisted with research, implementation, testing, infrastructure and demo editing. We used React, TypeScript, Vite, Three.js, ws, Cedar, the AWS SDK for JavaScript, Lucide, qrcode.react, Fontsource, Playwright and FFmpeg. See [dependencies](../package.json) and [licences](../public/THIRD_PARTY.txt).

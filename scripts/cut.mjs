@@ -51,7 +51,7 @@ h1{font:94px/.97 Title;letter-spacing:-1.7px;margin:26px 0 36px;text-transform:u
 p{line-height:1.46;color:#c2d4dc;margin:0;font-weight:560}
 .frame{position:absolute;right:94px;top:90px;width:912px;height:720px;box-shadow:0 24px 80px #02050988;outline:2px solid #65879966}
 .accent{color:#95e4d6}
-.proof img{position:absolute;right:118px;top:50%;transform:translateY(-50%);width:610px;border-radius:28px;box-shadow:0 26px 100px #0006}
+.proof img{position:absolute;right:118px;top:50%;transform:translateY(-50%);max-width:680px;height:810px;width:auto;object-fit:contain;border-radius:28px;box-shadow:0 26px 100px #0006}
 .proof article{width:615px}
 .proof h1{font-size:90px}
 .proof p{font-size:29px}
@@ -125,25 +125,25 @@ play(
   second,
   second + 4.8,
   '04 / Second chance',
-  'Same road. The driver sees <b>120 m.</b> The phone warns of a drop to <b>40 m.</b>',
+  'Same road. The phone sees the first fog bank ahead. <b>68 m of visibility.</b>',
 )
 play(
   second + 4.8,
   second + 9.5,
-  '05 / The call',
-  'The phone predicts a <b>17.3 m shortfall.</b> This time the navigator calls “Slow down.”',
+  '05 / The first bank',
+  'The navigator calls the bend. At 70 km/h the first forecast leaves <b>10.7 m to spare.</b>',
 )
 play(
   second + 9.5,
   second + 14,
-  '06 / Before the bend',
-  'The driver slows to <b>50 km/h.</b> The phone now predicts room to stop.',
+  '06 / The clearing',
+  'As the road clears, bank two puts them <b>17.3 m short.</b> The navigator calls “Slow down.”',
 )
 play(
   second + 14,
   second + 19,
-  '07 / The blind spot',
-  'The map shows the bend and the fog. <b>Neither player can see the truck.</b>',
+  '07 / The response',
+  'At <b>50 km/h</b> the phone predicts room to stop. Neither player can see the truck.',
 )
 play(
   second + 19,
@@ -162,7 +162,7 @@ if (line) {
     result,
     result + 3,
     '10 / The comparison',
-    'They stop <b>7.1 m clear.</b> Both attempts line up at the instant the truck appeared.',
+    'They stop <b>7.1 m clear.</b> The warning arrived <b>12.2 seconds</b> before the truck appeared.',
   )
   play(
     result + 3,
@@ -175,7 +175,7 @@ if (line) {
     result,
     split,
     '10 / The comparison',
-    'They stop <b>7.1 m clear.</b> Both attempts line up at the instant the truck appeared.',
+    'They stop <b>7.1 m clear.</b> The warning arrived <b>12.2 seconds</b> before the truck appeared.',
   )
 play(
   split,
@@ -189,7 +189,7 @@ play(
   '12 / Inside the relay',
   cloud
     ? 'Every message crosses <b>API Gateway and Lambda.</b> The phone now tries to publish the driver’s result.'
-    : 'The local server uses <b>Cedar from AWS</b> to check each player’s permissions.',
+    : 'Can the navigator publish the driver’s result? <b>Watch the phone ask the local relay.</b>',
 )
 card(
   8,
@@ -197,7 +197,7 @@ card(
   'Who gets<br>control?',
   cloud
     ? 'The navigator may warn before the truck appears and start a replay after the drive. When the phone tried to publish the driver’s result, the policy store refused.'
-    : 'Cedar lets the navigator warn before the truck appears and start a replay after the drive. Only the driver can publish a result.',
+    : 'The phone could warn and start a replay. When it tried to publish the driver’s result, Cedar denied the request on the local server.',
   `<img src="${src('work/cedar.png', 'image/png')}">`,
 )
 if (cloud) {
@@ -225,6 +225,13 @@ if (proof) {
 }
 card(
   6,
+  'After the drive / Save both attempts',
+  'Take the<br>drive home.',
+  'Either friend can save this comparison on their device. It keeps the two recorded drives and the key call. The room code stays out.',
+  `<img src="${src('work/kohra-two-drives.png', 'image/png')}">`,
+)
+card(
+  6,
   'Kohra / Winter Hacks',
   'Same delay.<br><span class="accent">Two endings.</span>',
   'After the call, the driver slowed to 50 km/h and stopped 7.1 m clear. At the original 70 km/h, the car hit the truck at 47 km/h.',
@@ -240,6 +247,19 @@ try {
       `<style>${style}</style><main class="${chapter.html.includes('class="diagram"') || chapter.html.includes('class="term"') ? 'arch' : chapter.html.includes('data:image/png') ? 'proof' : ''}">${chapter.html}</main>`,
     )
     await page.evaluate(() => document.fonts.ready)
+    const overflow = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('footer, article, .proof img, .footnote')).some((el) => {
+        const bounds = el.getBoundingClientRect()
+        return (
+          bounds.left < 0 ||
+          bounds.top < 0 ||
+          bounds.right > 1600 ||
+          bounds.bottom > 900 ||
+          el.scrollWidth > el.clientWidth + 1
+        )
+      }),
+    )
+    if (overflow) throw new Error('Off-screen content in chapter ' + i)
     await page.screenshot({ path: `${dir}/card${i}.png` })
   }
 } finally {
@@ -285,7 +305,7 @@ const rate = 44100
 writeFileSync(
   dir + '/audio.raw',
   score(total / fps, rate, {
-    warning: lead + second + 5,
+    warning: lead + second + 10,
     crash: lead + crash / fps - 0.95,
     sight: lead + sight,
     stop: lead + result - 0.95,

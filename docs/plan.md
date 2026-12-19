@@ -10,9 +10,9 @@ The question after the round is “Did I brake too late, or was I already going 
 
 1. Start solo in one tap or host a room and share a QR code. Both friends use a browser. The host controls the car. A second device joins as navigator. They can speak to each other in the room.
 2. A short countdown starts a single stretch of highway. The driver can steer, accelerate and brake. The car holds its set speed when released. Let a driver slow down before the danger appears. Give feedback for leaving the lane. Never award points for speed.
-3. The navigator sees an advance view of the bend and upcoming visibility changes. They can send a small number of clear warnings. Neither player gets a magic tracker for stationary obstacles. Missing a warning should never force a collision.
+3. The navigator sees an advance view of the bend and the current forecast. A second forecast arrives as the first fog bank starts to lift. They can send a small number of clear warnings. Neither player gets a magic tracker for stationary obstacles. Missing a warning should never force a collision.
 4. At the first visible frame of the truck, capture the speed, visible distance and clock. In this final straight, start full braking on the first brake press. Freeze throttle and lane changes to isolate this decision. Stop or collide. Handle an already held brake and no input explicitly.
-5. Show both cars from above or through two windshields on a shared timeline. Reuse the recorded reaction time, visibility and deceleration. Vary only approach speed. Let the navigator start that comparison on the driver's screen. Show metres clear or simulated impact speed. If the player never braked, explain that explicitly. A hypothetical brake must be labelled. Let them choose a second chance on the same road, comparing both recorded attempts at first sight, or a fresh route. Keep only the previous result for a retry.
+5. Show both cars from above or through two windshields on a shared timeline. Reuse the recorded reaction time, visibility and deceleration. Vary only approach speed. Let the navigator start that comparison on the driver's screen. Show metres clear or simulated impact speed. If the player never braked, explain that explicitly. A hypothetical brake must be labelled. Let them choose a second chance on the same road, comparing both recorded attempts at first sight, or a fresh route. Keep only the previous result for a retry. Let either device save both recorded drives as one PNG, independent of the speed slider.
 
 ## Engineering decisions
 
@@ -36,7 +36,7 @@ The question after the round is “Did I brake too late, or was I already going 
 
 ## Rehearsal
 
-Open with one driver and two outcomes. Show a radio check, an initial collision, and a second chance with a passenger's warning. Line up the two recorded attempts at first sight. Show the three decisions Cedar made during the retry. Close with the stopping margin and impact speed. Keep the recording below three minutes.
+Open with one driver and two outcomes. Show a radio check, an initial collision, and a second chance with a passenger's warning. Line up the two recorded attempts at first sight. Show Cedar allowing the warnings, result and replay, then refusing the navigator’s attempt to publish a result. Show the saved comparison. Close with the stopping margin and impact speed. Keep the recording below three minutes.
 
 Observe a few volunteer pairs playing without instructions. Ask who controls what, when they chose to slow down and what the replay held constant. Record attempts and misunderstandings. A faster second run is not evidence of real-world safety. Cut extra maps, vehicle selection, leaderboards and generated narration before sacrificing a reliable round.
 

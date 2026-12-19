@@ -105,14 +105,25 @@ try {
     // A real Slow down call, a short pedal hold, then brake one simulation
     // second after the first visible truck frame. No game state is injected.
     if (i === 5 * fps) {
+      await expect(guide.locator('.forecast')).toContainText('10.7 m clear')
+      await guide.getByRole('button', { name: 'Bend right' }).tap()
+      await expect(driver.locator('.call')).toHaveText('Bend right')
+    }
+    if (i === 10 * fps) {
+      await expect(guide.locator('.forecast')).toContainText('17.3 m short')
       await guide.getByRole('button', { name: 'Slow down' }).tap()
       await expect(driver.locator('.call')).toHaveText('Slow down')
     }
-    if (i === 5.5 * fps) await driver.keyboard.down('Space')
-    if (i === 5.5 * fps + 27) await driver.keyboard.up('Space')
+    if (i === 10.5 * fps) await driver.keyboard.down('Space')
+    if (i === 10.5 * fps + 27) await driver.keyboard.up('Space')
     if (sawTruck !== -1 && i === sawTruck + fps + 1) await driver.keyboard.press('Space')
     if (finished !== -1) {
       const offset = i - finished
+      if (offset === 4 * fps) {
+        const card = guide.waitForEvent('download')
+        await guide.getByLabel('Save both recorded drives as a PNG').tap()
+        await (await card).saveAs('work/kohra-two-drives.png')
+      }
       if (offset === 6 * fps) {
         await guide.getByText('Play on driver’s screen').tap()
         await expect(driver.getByLabel('3D braking replay')).toBeVisible()
@@ -159,6 +170,7 @@ try {
     await expect(page.locator('.outcome .good')).toContainText('7.1 m clear')
     await expect(page.locator('.alt .bad')).toContainText('47 km/h')
     await expect(page.locator('.radioLog')).toContainText('70 → 50 km/h')
+    await expect(page.locator('.radioLog')).toContainText('12.2 s before sight')
   }
   const engine = await driver.locator('#probe-note').textContent()
   const debrief = await driver.locator('.tip label').innerText()

@@ -1,5 +1,7 @@
 # Kohra on AWS
 
+The demo runs the local relay and Cedar WebAssembly. The following guide describes the optional AWS deployment. The repository includes tests against DynamoDB Local and a separate smoke test for a live deployment.
+
 [template.yaml](../template.yaml) is one AWS SAM / CloudFormation template. It deploys the game, the room relay, the policy store and the debrief to a single region. `npm run deploy` runs every step.
 
 ![Architecture diagram](architecture.png)
@@ -19,7 +21,7 @@ The Lambda runs the same relay as the local server ([server/relay/core.ts](../se
 API Gateway can invoke Lambda for two frames from one socket at the same time, so the rules that matter under concurrency are conditional writes:
 
 - **One navigator per room:** `attribute_not_exists(guide)` when a phone joins.
-- **Newer state only:** each driver frame carries a sequence number. A late frame (`seq` ≤ stored) is dropped, so a slow invocation can't undo the result.
+- **Newer state only:** each driver frame carries a sequence number. The store drops older frames. The phone also tracks the highest sequence it received, including on reconnect, so a slow send cannot undo a newer result.
 - **One practice call, rate-limited radio:** per-connection claims with timestamps.
 - **Clean-up:** items carry an `expires` TTL a few hours ahead. The driver leaving deletes the room and closes the navigator's socket.
 
@@ -42,7 +44,7 @@ For each action the relay calls `IsAuthorized` with facts it derived itself:
 - the resource is `Room::"<code>"`, with `driver` and `guide` entity attributes
 - the context is `{ phase, seen }` from the driver's last accepted state
 
-Nothing in a message chooses its own role, room or phase. Anything not permitted is denied, and an error or timeout counts as a denial.
+The relay derives the seat from the socket and checks the latest accepted driver state. An error or timeout counts as a denial. The driver still owns the simulation and its telemetry. Cedar controls permissions and does not detect cheating by the driver.
 
 The room log (**Cedar** on the results screen) shows each decision with its policy, the time the engine took, and **Deny** rows. Use **Try to publish the driver's result** on the phone to watch the policy store refuse a forged result. The driver's matching button tries to start the navigator's comparison.
 
@@ -89,7 +91,7 @@ The CloudWatch dashboard is called **Kohra**. Its URL is in the `DashboardUrl` o
 
 ## Cost
 
-Everything is pay-per-use, and a hackathon's traffic fits comfortably in the free tier. One 30-second two-player round is roughly 150 WebSocket messages, 150 Lambda invocations, 450 DynamoDB requests, 150 Verified Permissions requests and one Bedrock call. At list prices that is a fraction of a rupee. Set an AWS Budget on the account anyway.
+The local relay needs no deployed services. Cloud deployment can incur charges. A 30-second drive at five telemetry updates per second produces about 150 driver updates, plus replies, room events, permission checks, storage operations and the debrief. Actual usage varies with retries, connections and replay activity. Check pricing for the selected region, remaining credits and budget alerts before deploying. Delete the demo stack when finished.
 
 ## Clean up
 
