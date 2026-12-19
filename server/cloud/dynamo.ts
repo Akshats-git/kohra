@@ -1,3 +1,4 @@
+import type { LegReceipt } from '../relay/standings.ts'
 import { DynamoDBClient, ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import {
   DeleteCommand,
@@ -5,6 +6,7 @@ import {
   GetCommand,
   PutCommand,
   UpdateCommand,
+  TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
 import type { RoomDecision, Snapshot, Guess } from '../../src/net/protocol.ts'
 import {
@@ -219,6 +221,63 @@ export class DynamoStore implements RoomStore {
         }),
       ),
     )
+  }
+  async finishLeg(code: string, seq: number, leg: LegReceipt) {
+    const update = {
+      TableName: this.table,
+      Key: { pk: 'r#' + code },
+      ConditionExpression:
+        'seq = :seq AND attribute_exists(guide) AND (attribute_not_exists(finishedSeq) OR finishedSeq <> :seq)' +
+        (leg.before ? ' AND #progress = :before' : ''),
+      UpdateExpression: 'SET #progress = :after, finishedSeq = :seq',
+      ExpressionAttributeNames: { '#progress': 'progress' },
+      ExpressionAttributeValues: {
+        ':seq': seq,
+        ':after': leg.after,
+        ...(leg.before ? { ':before': leg.before } : {}),
+      },
+    }
+    if (!leg.final) {
+      await this.conditional(() => this.db.send(new UpdateCommand(update)))
+      return null
+    }
+    // The final receipt and the anonymous score increment succeed together.
+    // No room code, player ID or per-player record enters the route row.
+    const { day, route, points } = leg.final
+    const Key = { pk: 'day#' + day + '#' + route }
+    try {
+      await this.db.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            { Update: update },
+            {
+              Update: {
+                TableName: this.table,
+                Key,
+                UpdateExpression: 'SET expires = :ttl ADD #points :one',
+                ExpressionAttributeNames: { '#points': 'score' + points },
+                ExpressionAttributeValues: {
+                  ':one': 1,
+                  ':ttl': Math.floor(Date.now() / 1000) + 48 * 3600,
+                },
+              },
+            },
+          ],
+        }),
+      )
+    } catch (e) {
+      if (
+        e instanceof Error &&
+        e.name === 'TransactionCanceledException' &&
+        e.message.includes('ConditionalCheckFailed')
+      )
+        return null
+      throw e
+    }
+    const { Item } = await this.db.send(
+      new GetCommand({ TableName: this.table, Key, ConsistentRead: true }),
+    )
+    return Array.from({ length: 13 }, (_, i) => Number(Item?.['score' + i] ?? 0))
   }
   async record(code: string, decision: RoomDecision) {
     try {

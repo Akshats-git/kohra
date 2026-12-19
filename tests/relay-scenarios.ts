@@ -60,6 +60,67 @@ function finished() {
 }
 
 export function scenarios(name: string, store: () => RoomStore) {
+  test(
+    name + ': three approved legs count once per trip across rooms and reset at midnight',
+    async () => {
+      const db = store()
+      async function complete(bad: boolean, day = 0, skip = false) {
+        const h = harness(db)
+        const { driver, guide } = await room(h)
+        h.tick(day * 86400000)
+        let t = new Trip([], 0, 'KM08'),
+          seq = 0
+        for (let leg = 0; leg < 3; leg++) {
+          const d = new Drive(t.road, t)
+          d.speed = 12
+          if (!bad) t.choose(0, t.gates[0].take)
+          if (!skip || leg === 2) {
+            await h.send(driver, { type: 'state', seq: ++seq, data: snapshot(d, 'drive') })
+            while (!d.done) {
+              d.advance(0.1, neutral())
+              if (d.sight) d.commitBrake()
+            }
+            h.tick(200)
+            const data = snapshot(d, 'result')
+            const message = { type: 'state', seq: ++seq, data }
+            await Promise.all([h.send(driver, message), h.send(driver, message)])
+            if (leg < 2) t = t.next(d.sight!)
+          } else t = t.next({ speed: 12, visibility: t.road.visibility, reaction: 0 })
+        }
+        const results = h.take(driver).filter((m) => m.type === 'standing')
+        assert.deepEqual(
+          h.take(guide).filter((m) => m.type === 'standing'),
+          results,
+        )
+        assert.equal(results.length, skip ? 0 : 1)
+        return results[0]?.data
+      }
+      await complete(false, 0, true)
+      assert.deepEqual(await complete(false), {
+        route: 'KM08',
+        rank: 1,
+        tied: 1,
+        total: 1,
+        best: 9,
+      })
+      assert.deepEqual(await complete(true), { route: 'KM08', rank: 2, tied: 1, total: 2, best: 9 })
+      assert.deepEqual(await complete(false), {
+        route: 'KM08',
+        rank: 1,
+        tied: 2,
+        total: 3,
+        best: 9,
+      })
+      assert.deepEqual(await complete(true, 1), {
+        route: 'KM08',
+        rank: 1,
+        tied: 1,
+        total: 1,
+        best: 6,
+      })
+    },
+  )
+
   test(name + ': route calls are bound to the current sign and survive phone rejoin', async () => {
     const h = harness(store())
     const { driver, guide, code } = await room(h)

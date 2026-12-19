@@ -1,3 +1,4 @@
+import type { Standing } from '../game/daily.ts'
 import {
   gateAt,
   hazards,
@@ -163,6 +164,7 @@ export function validReplay(
 export type Guess = 'stop' | 'hit'
 export type Predictions = { mine: Guess | null; other: Guess | 'locked' | null }
 export type FromServer =
+  | { type: 'standing'; seq: number; data: Standing }
   | { type: 'prediction'; seq: number; data: Predictions }
   | { type: 'check' }
   | { type: 'room'; code: string; role: 'driver' | 'guide'; address?: string }

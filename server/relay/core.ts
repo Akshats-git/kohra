@@ -1,3 +1,5 @@
+import { delhiDay, standing } from '../../src/game/daily.ts'
+import { receipt, type LegReceipt } from './standings.ts'
 import { randomInt, randomUUID } from 'node:crypto'
 import {
   validReplay,
@@ -60,6 +62,8 @@ export interface RoomStore {
     now: number,
     gap: number,
   ): Promise<Snapshot | null | false>
+  /** Commit the next leg exactly once. Return a histogram only at the finish. */
+  finishLeg(code: string, seq: number, leg: LegReceipt): Promise<number[] | null>
   /** Lock one pick per seat for exactly this result. */
   predict(code: string, seq: number, seat: Seat, id: string, guess: Guess): Promise<boolean>
   /** Append a decision and return the room's most recent decisions. */
@@ -188,6 +192,24 @@ export class Relay {
       const previous = await this.store.saveState(room.code, msg.data, seq, now, 40)
       if (previous === false) return
       if (room.guide) await this.gateway.send(room.guide, { type: 'state', seq, data: msg.data })
+      if (msg.data.phase === 'result' && msg.data.trip && room.guide) {
+        const leg = receipt(previous, msg.data, delhiDay(now))
+        if (leg) {
+          try {
+            const counts = await this.store.finishLeg(room.code, seq, leg)
+            if (counts && leg.final) {
+              const data = standing(leg.final.route, leg.final.points, counts)
+              await Promise.all(
+                [room.driver, room.guide].map((id) =>
+                  this.gateway.send(id, { type: 'standing', seq, data }),
+                ),
+              )
+            }
+          } catch {
+            console.error('Route standings unavailable')
+          }
+        }
+      }
       if (msg.data.phase === 'result' && previous?.phase !== 'result')
         await this.record(room, {
           action: 'state',
@@ -325,7 +347,34 @@ export class Relay {
 
 /** Rooms held in process memory for local and LAN play. */
 export class MemoryStore implements RoomStore {
-  rooms = new Map<string, RoomRecord & { stateAt?: number }>()
+  rooms = new Map<
+    string,
+    RoomRecord & { stateAt?: number; progress?: string; finishedSeq?: number }
+  >()
+  private routes = new Map<string, number[]>()
+  private routeDay = -1
+  async finishLeg(code: string, seq: number, leg: LegReceipt) {
+    const room = this.rooms.get(code)
+    if (
+      !room?.guide ||
+      room.seq !== seq ||
+      room.finishedSeq === seq ||
+      (leg.before && room.progress !== leg.before)
+    )
+      return null
+    room.progress = leg.after
+    room.finishedSeq = seq
+    if (!leg.final) return null
+    const { day, route, points } = leg.final
+    if (day !== this.routeDay) {
+      this.routeDay = day
+      this.routes.clear()
+    }
+    const counts = this.routes.get(route) ?? Array(13).fill(0)
+    counts[points]++
+    this.routes.set(route, counts)
+    return [...counts]
+  }
   connections = new Map<string, Connection & { call?: number; check?: number; predict?: number }>()
   constructor(private limit = 128) {}
   async connection(id: string) {
