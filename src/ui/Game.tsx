@@ -226,6 +226,7 @@ export function Game() {
             braking,
             Math.abs(d.lateral) > 1.05,
             !d.sight && !braking && input.current.gas,
+            d.sight ? undefined : d,
           )
           lastHUD = now
         }

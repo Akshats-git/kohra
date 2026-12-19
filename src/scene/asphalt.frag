@@ -5,6 +5,7 @@ uniform float truck;
 uniform float lamps;
 uniform float beacon;
 uniform float yaw;
+uniform vec3 passing[2];
 uniform vec3 skyLine;
 uniform sampler2D surface;
 
@@ -41,7 +42,11 @@ void main(){
   float beam=dot(exp(-rays*rays),vec2(.64))*smoothstep(.9,5.,z)*exp(-.041*dist);
   float dash=stripe(x-1.85,.075)*stripe(mod(p.y+1.,8.)-6.,1.91);
   float edge=stripe(x+1.92,.085)+stripe(x-5.62,.085);
-  float gravel=smoothstep(4.44,4.78,abs(x-1.85));
+  // A narrow median separates the two carriageways.
+  float other=abs(x-12.1);
+  float gravel=smoothstep(4.44,4.78,min(abs(x-1.85),other));
+  edge+=stripe(other-3.77,.085);
+  dash+=stripe(x-12.1,.075)*stripe(mod(p.y+1.,8.)-6.,1.91);
 
   // Lamp bases are spaced 26 m apart starting at 11 m. Stretch each
   // reflection toward the eye, narrowing as it approaches the light.
@@ -63,6 +68,21 @@ void main(){
   float paint=clamp(dash+edge,0.,1.)*smoothstep(.08,.38,.55*grit+.45*pools);
   base=mix(base,(.22+1.45*light)*vec3(1.,.98,.93)*(.56+.56*grit),paint);
   base=mix(base,vec3(.027,.055,.069)*(.6+grit),gravel);
+
+  // Headlight pools and streaks on the far side of the barrier only.
+  if(x>7.8) {
+    for(int i=0;i<2;i++){
+      vec3 lamp=passing[i];
+      float back=lamp.y-p.y;
+      if(lamp.z>0. && back>0. && back<32.){
+        float centre=(lamp.x-cameraPosition.x)*z/max(.1,lamp.y+cameraPosition.z);
+        float streak=exp(-3.6*abs(abs(facing-centre+jitter)-.69));
+        float cone=exp(-.20*(x-10.25)*(x-10.25));
+        vec3 tint=i==0?vec3(.73,.86,1.):vec3(1.,.68,.31);
+        base+=tint*lamp.z*exp(-.115*back)*(.48*cone+1.6*streak*shimmer);
+      }
+    }
+  }
 
   float d=truck-p.y;
   float shadow=(1.-smoothstep(-.25,1.6,d))*(1.-smoothstep(1.1,1.68,abs(x)));

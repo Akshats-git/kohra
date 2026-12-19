@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { SplitFrame } from '../game/comparison'
+import { passingVehicle } from './traffic'
 import { Suspension } from './motion'
 import { centre, fog as banks, heading, type Drive } from '../game/drive'
 import { advisory, cargo, chevron, halo, noiseMap, sign, tree, verge } from './paint'
@@ -46,7 +47,11 @@ export function highway(canvas: HTMLCanvasElement) {
     renderer.setSize(w, h, false)
     camera.updateProjectionMatrix()
   }
+  const glowMap = halo()
+  const traffic = [passingVehicle(false, glowMap), passingVehicle(true, glowMap)]
+  scene.add(...traffic.map((vehicle) => vehicle.group))
   const uniforms = {
+    passing: { value: traffic.map((vehicle) => vehicle.light) },
     surface: { value: noiseMap() },
     yaw: { value: 0 },
     skyLine: { value: new T.Vector3(0.349, 0.455, 0.51) },
@@ -76,7 +81,6 @@ export function highway(canvas: HTMLCanvasElement) {
   pavement.rotation.x = -Math.PI / 2
   pavement.position.z = -270
   scene.add(shell, pavement)
-  const glowMap = halo()
   function glow(
     parent: T.Object3D,
     x: number,
@@ -252,11 +256,12 @@ export function highway(canvas: HTMLCanvasElement) {
           instance(side === 1 ? '#f27444' : '#fff0ba', x, 1.02, m - 0.066, 0.114, 0.165, 0.016)
           instance('#eee6bc', x - side * 0.91, 0.018, m, 0.105, 0.04, 0.13)
         }
+        const vergeOffset = side === 1 ? 10.8 : 0
         const scale = 7 + Math.sin(i * 76 + side) * 2.6
         const height = scale * (1.2 + 0.22 * Math.cos(i * 13.7))
         instance(
           i % 3 === 0 ? 'oak' : 'grove',
-          x + side * (9 + 4 * Math.cos(i * 13)),
+          x + vergeOffset + side * (9 + 4 * Math.cos(i * 13)),
           height * 0.495,
           m,
           scale,
@@ -264,7 +269,7 @@ export function highway(canvas: HTMLCanvasElement) {
           1,
           -side * 0.66,
         )
-        instance('brush', x + side * 2.15, 0.72, m, 6.6, 1.52, 1, -side * 1.24)
+        instance('brush', x + vergeOffset + side * 2.15, 0.72, m, 6.6, 1.52, 1, -side * 1.24)
         if (i % 3 === 0)
           instance('oak', x + side * 21, 0.6 * scale, m, 17, 1.23 * scale, 1, -side * 1.01)
       }
@@ -380,6 +385,7 @@ export function highway(canvas: HTMLCanvasElement) {
       l.sprite.visible = z > 0 && z < 1.6
       l.sprite.material.opacity = l.brightness * Math.exp(-z * z * 2.6)
     }
+    for (const vehicle of traffic) vehicle.update(road, d.elapsed, m, range, !steady && !d.sight)
     uniforms.time.value = time
     uniforms.lamps.value = wave
     uniforms.beacon.value = Number(canSee)

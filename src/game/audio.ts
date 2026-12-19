@@ -1,3 +1,4 @@
+import { passingSound } from './traffic'
 /** Cabin mix. One looping noise source feeds the tyre, wind and braking filters. */
 export class Motor {
   private ctx?: AudioContext
@@ -7,6 +8,7 @@ export class Motor {
   private tyres?: GainNode
   private wind?: GainNode
   private scrub?: GainNode
+  private passing?: { filter: BiquadFilterNode; pan: StereoPannerNode; volume: GainNode }
   private noise?: AudioBuffer
   enabled = false
 
@@ -44,6 +46,14 @@ export class Motor {
       this.tyres = band(620, 0.85)
       this.wind = band(155, 0.62)
       this.scrub = band(1760, 3.4)
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.Q.value = 1.2
+      const volume = ctx.createGain()
+      volume.gain.value = 0
+      const pan = ctx.createStereoPanner()
+      road.connect(filter).connect(volume).connect(pan).connect(master)
+      this.passing = { filter, pan, volume }
       road.start()
     }
     if (!this.ctx || !this.master) return
@@ -52,9 +62,23 @@ export class Motor {
     this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.015)
   }
 
-  roll(speed: number, brake = false, edge = false, throttle = false) {
+  roll(
+    speed: number,
+    brake = false,
+    edge = false,
+    throttle = false,
+    route?: { metres: number; elapsed: number },
+  ) {
     if (!this.ctx || !this.gain || !this.engine) return
     const now = this.ctx.currentTime
+    if (this.passing) {
+      const sound = route ? passingSound(route.metres, route.elapsed, speed) : null
+      this.passing.volume.gain.setTargetAtTime(sound?.gain ?? 0, now, 0.055)
+      if (sound) {
+        this.passing.pan.pan.setTargetAtTime(sound.pan, now, 0.06)
+        this.passing.filter.frequency.setTargetAtTime(sound.frequency, now, 0.06)
+      }
+    }
     const load = speed / 25
     this.gain.gain.setTargetAtTime(speed > 0 ? (throttle ? 0.095 : 0.048) : 0, now, 0.08)
     this.engine.frequency.setTargetAtTime(30 + speed * 1.9 + (throttle ? 6 : 0), now, 0.09)
