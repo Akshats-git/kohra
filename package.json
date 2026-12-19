@@ -20,6 +20,7 @@
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1193.0",
     "@aws-sdk/client-lambda": "^3.1193.0",
+    "@cedar-policy/cedar-wasm": "4.16.0",
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",

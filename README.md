@@ -39,6 +39,7 @@ The exercise illustrates how much stopping distance changes with speed. This sim
 
 - React handles menus and touch controls. Three.js renders the road, procedurally drawn truck, highway signs, fog and lights. Audio uses the Web Audio API. Fonts are bundled locally.
 - The driver's browser runs the simulation at a fixed step. The WebSocket relay sends about five snapshots per second. The passenger can send one of four warnings. Neither device needs a live video stream.
+- The relay uses [AWS open-source Cedar](docs/aws.md) to check who can publish a drive, warn the driver or send a comparison. It runs locally for every multiplayer game.
 - The [AWS reviewer](docs/aws.md) is optional. It takes three numeric fields, recalculates the result and can request a coaching choice from Bedrock. Local feedback works even when the service times out. The browser never needs cloud credentials.
 - The current relay and optional reviewer endpoint run in the Node process. Hosting only the static files in `dist/` supports the solo loop but leaves those routes unavailable. There is no public cloud deployment yet.
 

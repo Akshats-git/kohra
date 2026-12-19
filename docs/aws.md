@@ -1,8 +1,26 @@
-# Optional AWS replay review
+# AWS in Kohra
+
+## Cedar in every multiplayer room
+
+The Node relay runs [Cedar](https://aws.amazon.com/blogs/opensource/using-open-source-cedar-to-write-and-enforce-custom-authorization-policies/) locally through the official [WebAssembly package](https://github.com/cedar-policy/cedar/tree/main/cedar-wasm). This AWS open-source component runs without an account. It ships with the server and stays out of the browser bundles.
+
+The relay assigns each connection its own identity and maps it to one seat. On a message it passes the sender, room membership, requested action and last accepted drive state to [three policies](../server/permissions.ts).
+
+| Policy | Person | Allowed action |
+| --- | --- | --- |
+| `driver-telemetry` | Driver | Publish the drive state and final encounter |
+| `early-warning` | Current navigator | Send a warning during the approach, before sight |
+| `post-drive-comparison` | Current navigator | Send a comparison after a result |
+
+The server checks payloads separately and keeps at most five recent accepted warning, result and comparison decisions in the room. A replacement navigator gets a new identity. A stale warning is also checked at the driver because the browser can see the truck before the next network snapshot. Cedar controls the seats within a room. Access to the six-digit code still matters, and the local relay is for trusted networks.
+
+Run `node --import tsx tests/permissions.test.ts` for allowed and denied cases using the real Cedar engine.
+
+## Optional AWS replay review
 
 The local game requires no cloud resources. The template defines a private Lambda function and a seven-day log group. The game server can invoke the function after a drive. This is independent of the local WebSocket relay. The template does not expose a public Lambda URL.
 
-## Build and test without AWS
+### Build and test without a cloud account
 
 Run `npm run build:review`. This bundles the handler and its AWS SDK dependencies into `.build/review/index.cjs`. Try the following from the project root.
 
@@ -12,7 +30,7 @@ node -e "require('./.build/review/index.cjs').handler({speed:70/3.6,visibility:4
 
 Expect the lesson `entry`. This exercise runs the handler on your computer. The AWS deployment and a live model call are separate checks.
 
-## Cloud setup
+### Cloud setup
 
 Deploy only to an account you intend to use for the demo. This creates billable resources and an IAM execution role. Verify the account, budget and region first. Use the AWS SAM CLI with the packaged code and review the change set before confirming.
 

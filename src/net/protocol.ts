@@ -55,9 +55,28 @@ export function validState(s: Snapshot) {
     (s.phase === 'result' ? s.seen && isEncounter(s.result!) : s.result === null)
   )
 }
+export type RoomDecision = {
+  action: 'state' | 'warning' | 'compare'
+  phase: Phase
+  policy: string
+}
+export type Activity = { version: string; decisions: RoomDecision[] }
+export type SharedReplay = { speed: number; hypothesis: boolean }
+export function validReplay(value: SharedReplay, event: Encounter | null | undefined) {
+  return (
+    !!event &&
+    !!value &&
+    Number.isInteger(value.speed) &&
+    within(value.speed, 5, 100) &&
+    typeof value.hypothesis === 'boolean' &&
+    (!value.hypothesis || event.reaction === null)
+  )
+}
 export type FromServer =
   | { type: 'room'; code: string; role: 'driver' | 'guide'; address?: string }
   | { type: 'peer'; connected: boolean }
   | { type: 'error'; message: string }
+  | { type: 'activity'; data: Activity }
+  | { type: 'compare'; data: SharedReplay }
   | { type: 'state'; data: Snapshot }
   | { type: 'warning'; text: Warning }
