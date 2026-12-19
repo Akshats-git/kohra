@@ -10,9 +10,11 @@ export const policies = {
   when { principal == resource.guide && context.phase == "drive" && !context.seen };`,
   'post-drive-comparison': `permit(principal, action == Action::"compare", resource)
   when { principal == resource.guide && context.phase == "result" };`,
+  'blind-prediction': `permit(principal, action == Action::"predict", resource)
+  when { context.phase == "result" && (principal == resource.driver || principal == resource.guide) };`,
 } as const
 
 export type PolicyName = keyof typeof policies
-export type Action = 'state' | 'warning' | 'compare' | 'check'
+export type Action = 'state' | 'warning' | 'compare' | 'check' | 'predict'
 export type Members = { driver: string; guide?: string }
 export type AuthContext = { phase: import('../src/net/protocol.ts').Phase; seen: boolean }

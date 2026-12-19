@@ -6,8 +6,14 @@ import {
   PutCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
-import type { RoomDecision, Snapshot } from '../../src/net/protocol.ts'
-import { keepDecisions, type Connection, type RoomRecord, type RoomStore } from '../relay/core.ts'
+import type { RoomDecision, Snapshot, Guess } from '../../src/net/protocol.ts'
+import {
+  keepDecisions,
+  type Connection,
+  type RoomRecord,
+  type RoomStore,
+  type Seat,
+} from '../relay/core.ts'
 
 /** Rooms and connections expire on their own a few hours after the last write. */
 const lifetime = 4 * 3600
@@ -66,7 +72,7 @@ export class DynamoStore implements RoomStore {
   async dropConnection(id: string) {
     await this.db.send(new DeleteCommand({ TableName: this.table, Key: { pk: 'c#' + id } }))
   }
-  claim(id: string, slot: 'call' | 'check', now: number, cutoff: number) {
+  claim(id: string, slot: 'call' | 'check' | 'predict', now: number, cutoff: number) {
     return this.conditional(() =>
       this.db.send(
         new UpdateCommand({
@@ -92,8 +98,29 @@ export class DynamoStore implements RoomStore {
       new GetCommand({ TableName: this.table, Key: { pk: 'r#' + code }, ConsistentRead: true }),
     )
     if (!Item) return undefined
-    const { driver, driverPlayer, guide, guidePlayer, last, seq, decisions } = Item
-    return { code, driver, driverPlayer, guide, guidePlayer, last, seq, decisions } as RoomRecord
+    const {
+      driver,
+      driverPlayer,
+      guide,
+      guidePlayer,
+      last,
+      seq,
+      decisions,
+      driverPick,
+      guidePick,
+    } = Item
+    return {
+      code,
+      driver,
+      driverPlayer,
+      guide,
+      guidePlayer,
+      last,
+      seq,
+      decisions,
+      driverPick,
+      guidePick,
+    } as RoomRecord
   }
   createRoom({ code, driver, driverPlayer }: RoomRecord) {
     return this.conditional(() =>
@@ -144,7 +171,8 @@ export class DynamoStore implements RoomStore {
           Key: { pk: 'r#' + code },
           UpdateExpression:
             'SET #last = :state, seq = :seq, stateAt = :now, expires = :expires' +
-            (state.phase === 'ready' ? ', decisions = :empty' : ''),
+            (state.phase === 'ready' ? ', decisions = :empty' : '') +
+            ' REMOVE driverPick, guidePick',
           ConditionExpression:
             'attribute_exists(pk) AND (attribute_not_exists(seq) OR seq < :seq) AND ' +
             '(attribute_not_exists(stateAt) OR stateAt <= :cutoff OR #last.#phase <> :phase)',
@@ -166,6 +194,31 @@ export class DynamoStore implements RoomStore {
       if (failed(e)) return false
       throw e
     }
+  }
+  predict(code: string, seq: number, seat: Seat, id: string, guess: Guess) {
+    return this.conditional(() =>
+      this.db.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: { pk: 'r#' + code },
+          UpdateExpression: 'SET #pick = :guess',
+          ConditionExpression:
+            'seq = :seq AND #last.#phase = :result AND #seat = :id AND attribute_not_exists(#pick)',
+          ExpressionAttributeNames: {
+            '#pick': seat === 'driver' ? 'driverPick' : 'guidePick',
+            '#last': 'last',
+            '#phase': 'phase',
+            '#seat': seat,
+          },
+          ExpressionAttributeValues: {
+            ':guess': guess,
+            ':id': id,
+            ':seq': seq,
+            ':result': 'result',
+          },
+        }),
+      ),
+    )
   }
   async record(code: string, decision: RoomDecision) {
     try {

@@ -39,7 +39,7 @@ Resources:
         AttributeName: expires
         Enabled: true
 
-  # The same four Cedar statements as server/policies.ts (tests/template.test.ts checks this).
+  # The same five Cedar statements as server/policies.ts (tests/template.test.ts checks this).
   RoomPolicyStore:
     Type: AWS::VerifiedPermissions::PolicyStore
     Properties:
@@ -87,6 +87,17 @@ Resources:
             permit(principal, action == Action::"compare", resource)
               when { principal == resource.guide && context.phase == "result" };
 
+  PredictionPolicy:
+    Type: AWS::VerifiedPermissions::Policy
+    Properties:
+      PolicyStoreId: !GetAtt RoomPolicyStore.PolicyStoreId
+      Definition:
+        Static:
+          Description: blind-prediction
+          Statement: |-
+            permit(principal, action == Action::"predict", resource)
+              when { context.phase == "result" && (principal == resource.driver || principal == resource.guide) };
+
   Relay:
     Type: AWS::Serverless::Function
     Properties:
@@ -103,7 +114,8 @@ Resources:
             {"${RadioCheckPolicy.PolicyId}":"radio-check",
             "${TelemetryPolicy.PolicyId}":"driver-telemetry",
             "${WarningPolicy.PolicyId}":"early-warning",
-            "${ComparePolicy.PolicyId}":"post-drive-comparison"}
+            "${ComparePolicy.PolicyId}":"post-drive-comparison",
+            "${PredictionPolicy.PolicyId}":"blind-prediction"}
           ALLOWED_ORIGINS: !Sub https://${Site.DomainName}
       Policies:
         - DynamoDBCrudPolicy:

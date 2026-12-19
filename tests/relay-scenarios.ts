@@ -181,6 +181,67 @@ export function scenarios(name: string, store: () => RoomStore) {
     assert.deepEqual(joined.data.decisions, [])
   })
 
+  test(
+    name + ': choices stay hidden until both seats predict and cannot change on rejoin',
+    async () => {
+      const h = harness(store())
+      const { driver, guide, code } = await room(h)
+      const first = finished()
+      const guess = { type: 'predict', seq: 1, guess: 'hit' }
+      await h.send(driver, { type: 'state', seq: 1, data: snapshot(first, 'drive') })
+      await h.send(guide, guess)
+      h.tick(500)
+      await h.send(driver, { type: 'state', seq: 2, data: snapshot(first, 'result') })
+      const picks = (id: string) =>
+        h
+          .take(id)
+          .filter((m) => m.type === 'prediction')
+          .map((m) => m.data)
+      await h.send(guide, guess) // outstanding request from a previous screen
+      await h.send(guide, { ...guess, seq: 2, guess: 'maybe' })
+      assert.deepEqual(picks(driver), [])
+      await h.send(guide, { ...guess, seq: 2, seat: 'driver' })
+      assert.deepEqual(picks(driver), [{ mine: null, other: 'locked' }])
+      assert.deepEqual(picks(guide), [{ mine: 'hit', other: null }])
+      await h.relay.disconnect(guide)
+      const next = h.id('second')
+      await h.relay.connect(next)
+      await h.send(next, { type: 'join', code })
+      assert.deepEqual(picks(next), [{ mine: 'hit', other: null }])
+      await h.send(next, { ...guess, seq: 2, guess: 'stop' })
+      assert.deepEqual(picks(next), [{ mine: 'hit', other: null }])
+      await h.send(driver, { ...guess, seq: 2, guess: 'stop' })
+      assert.deepEqual(picks(driver), [{ mine: 'stop', other: 'hit' }])
+      assert.deepEqual(picks(next), [{ mine: 'hit', other: 'stop' }])
+      h.tick(600)
+      await h.send(driver, { type: 'state', seq: 3, data: snapshot(first.retry(), 'ready') })
+      await h.send(next, { ...guess, seq: 2 })
+      await h.send(driver, { type: 'state', seq: 4, data: snapshot(first, 'result') })
+      await h.send(driver, { ...guess, seq: 4 })
+      assert.deepEqual(picks(next), [{ mine: null, other: 'locked' }])
+    },
+  )
+
+  test(name + ': simultaneous predictions are atomic and cannot cross results', async () => {
+    const db = store()
+    const h = harness(db)
+    const { driver, guide, code } = await room(h)
+    await h.send(driver, { type: 'state', seq: 1, data: snapshot(finished(), 'result') })
+    assert.equal(await db.predict(code, 1, 'driver', guide, 'stop'), false)
+    const locks = await Promise.all([
+      db.predict(code, 1, 'driver', driver, 'stop'),
+      db.predict(code, 1, 'driver', driver, 'hit'),
+      db.predict(code, 1, 'guide', guide, 'hit'),
+    ])
+    assert.equal(locks.filter(Boolean).length, 2)
+    assert.equal(locks[2], true)
+    assert.equal((await db.room(code))?.guidePick, 'hit')
+    await h.send(driver, { type: 'state', seq: 2, data: snapshot(new Drive(), 'ready') })
+    assert.equal(await db.predict(code, 1, 'guide', guide, 'hit'), false)
+    assert.equal(await db.predict(code, 2, 'guide', guide, 'hit'), false)
+    assert.equal((await db.room(code))?.driverPick, undefined)
+  })
+
   test(name + ': the driver leaving closes the room for the navigator', async () => {
     const h = harness(store())
     const { driver, guide, code } = await room(h)

@@ -28,6 +28,7 @@ export type Snapshot = {
   call: Callout | null
   result: Encounter | null
   retry: boolean
+  variant?: number
   previous: Encounter | null
 }
 export function snapshot(d: Drive, phase: Phase, call: Callout | null = null): Snapshot {
@@ -42,6 +43,7 @@ export function snapshot(d: Drive, phase: Phase, call: Callout | null = null): S
     seen: !!d.sight,
     result: phase === 'result' ? d.sight : null,
     retry: !!d.previous,
+    ...(phase === 'result' ? { variant: d.variant } : {}),
     previous: phase === 'result' ? (d.previous?.event ?? null) : null,
   }
 }
@@ -75,6 +77,8 @@ export function validState(s: Snapshot) {
     typeof s.retry === 'boolean' &&
     (s.phase === 'result'
       ? s.seen &&
+        Number.isInteger(s.variant) &&
+        within(s.variant, 0, 119) &&
         isEncounter(s.result!) &&
         s.result!.visibility === s.limit &&
         (s.retry
@@ -84,7 +88,7 @@ export function validState(s: Snapshot) {
   )
 }
 export type RoomDecision = {
-  action: 'state' | 'warning' | 'compare'
+  action: 'state' | 'warning' | 'compare' | 'predict'
   seat: 'driver' | 'guide'
   phase: Phase
   /** The determining Cedar policy, or empty when nothing permitted the request. */
@@ -112,7 +116,10 @@ export function validReplay(
     (!value.hypothesis || event.reaction === null)
   )
 }
+export type Guess = 'stop' | 'hit'
+export type Predictions = { mine: Guess | null; other: Guess | 'locked' | null }
 export type FromServer =
+  | { type: 'prediction'; seq: number; data: Predictions }
   | { type: 'check' }
   | { type: 'room'; code: string; role: 'driver' | 'guide'; address?: string }
   | { type: 'peer'; connected: boolean }

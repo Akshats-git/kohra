@@ -13,6 +13,11 @@ const refused = {
   compare: 'Driver tried to start the comparison',
 }
 function describe({ action, seat, phase, allowed: ok }: RoomDecision) {
+  if (action === 'predict')
+    return (
+      (seat === 'driver' ? 'Driver' : 'Navigator') +
+      (ok ? ' locked a prediction' : ' prediction refused')
+    )
   if (ok) return allowed[action]
   if (action === 'warning' && seat === 'driver') return 'Driver tried to send a warning'
   if (action === 'warning' && phase !== 'drive') return 'Navigator warned outside the drive'

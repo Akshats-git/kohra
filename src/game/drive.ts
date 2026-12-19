@@ -65,6 +65,7 @@ export function heading(road: Road, z: number) {
 
 export class Drive {
   road: Road
+  readonly variant = Math.floor(Math.random() * 120)
   previous: { event: Encounter; lateral: number } | null = null
   metres = 0
   speed = 70 / 3.6

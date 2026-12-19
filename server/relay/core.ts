@@ -4,6 +4,7 @@ import {
   validState,
   warnings,
   type FromServer,
+  type Guess,
   type Phase,
   type RoomDecision,
   type Snapshot,
@@ -25,6 +26,8 @@ export type RoomRecord = {
   guide?: string
   guidePlayer?: string
   last?: Snapshot
+  driverPick?: Guess
+  guidePick?: Guess
   seq?: number
   decisions?: RoomDecision[]
 }
@@ -34,7 +37,12 @@ export interface RoomStore {
   saveConnection(connection: Connection): Promise<void>
   dropConnection(id: string): Promise<void>
   /** Claim a rate-limited action. Fails when the previous claim is newer than `cutoff`. */
-  claim(id: string, slot: 'call' | 'check', now: number, cutoff: number): Promise<boolean>
+  claim(
+    id: string,
+    slot: 'call' | 'check' | 'predict',
+    now: number,
+    cutoff: number,
+  ): Promise<boolean>
   room(code: string): Promise<RoomRecord | undefined>
   /** Returns false when the code is taken, or 'full' when the relay is at capacity. */
   createRoom(room: RoomRecord): Promise<boolean | 'full'>
@@ -52,6 +60,8 @@ export interface RoomStore {
     now: number,
     gap: number,
   ): Promise<Snapshot | null | false>
+  /** Lock one pick per seat for exactly this result. */
+  predict(code: string, seq: number, seat: Seat, id: string, guess: Guess): Promise<boolean>
   /** Append a decision and return the room's most recent decisions. */
   record(code: string, decision: RoomDecision): Promise<RoomDecision[]>
   deleteRoom(code: string): Promise<void>
@@ -127,6 +137,19 @@ export class Relay {
     await this.activity(room, [room.driver, room.guide], decisions)
   }
 
+  private async predictions(room: RoomRecord, seat: Seat) {
+    const id = room[seat]
+    if (!id || room.seq === undefined || room.last?.phase !== 'result') return
+    const mine = room[seat === 'driver' ? 'driverPick' : 'guidePick'] ?? null
+    const theirs = seat === 'driver' ? room.guidePick : room.driverPick
+    if (!mine && !theirs) return
+    await this.gateway.send(id, {
+      type: 'prediction',
+      seq: room.seq,
+      data: { mine, other: theirs ? (mine ? theirs : 'locked') : null },
+    })
+  }
+
   async message(id: string, raw: string) {
     let msg
     try {
@@ -194,6 +217,27 @@ export class Relay {
         allowed: !!policy,
         ms,
       })
+    } else if (msg.type === 'predict' && (msg.guess === 'hit' || msg.guess === 'stop')) {
+      if (room.seq === undefined || msg.seq !== room.seq || current.phase !== 'result') return
+      if (!(await this.store.claim(id, 'predict', now, now - 400))) return
+      const { policy, ms } = await this.decide(room, connection, 'predict', current)
+      if (!policy) return
+      const saved = await this.store.predict(room.code, room.seq, seat, id, msg.guess)
+      const latest = await this.store.room(room.code)
+      if (!latest || latest.seq !== room.seq || latest[seat] !== id) return
+      // Retried requests can recover a lost confirmation without changing the choice.
+      await this.predictions(latest, seat)
+      if (saved) {
+        await this.predictions(latest, seat === 'driver' ? 'guide' : 'driver')
+        await this.record(latest, {
+          action: 'predict',
+          seat,
+          phase: 'result',
+          policy,
+          allowed: true,
+          ms,
+        })
+      }
     } else if (msg.type === 'compare' && msg.data && typeof msg.data === 'object') {
       if (!(await this.store.claim(id, 'call', now, now - 1500))) return
       const { policy, ms } = await this.decide(room, connection, 'compare', current)
@@ -253,9 +297,14 @@ export class Relay {
       await this.store.saveConnection({ ...connection, code, seat: 'guide' })
       await this.gateway.send(id, { type: 'room', role: 'guide', code })
       await this.gateway.send(room.driver, { type: 'peer', connected: true })
-      if (room.last)
-        await this.gateway.send(id, { type: 'state', seq: room.seq ?? 0, data: room.last })
-      await this.activity(room, [id])
+      // Fetch the most recent state after seating, including any pick made
+      // while the guide was joining. The client ignores older sequence numbers.
+      const current = await this.store.room(code)
+      if (current?.guide !== id) return
+      if (current.last)
+        await this.gateway.send(id, { type: 'state', seq: current.seq ?? 0, data: current.last })
+      await this.predictions(current, 'guide')
+      await this.activity(current, [id])
     } else return this.reject(id, 'Host or join a room first.')
   }
 
@@ -277,7 +326,7 @@ export class Relay {
 /** Rooms held in process memory for local and LAN play. */
 export class MemoryStore implements RoomStore {
   rooms = new Map<string, RoomRecord & { stateAt?: number }>()
-  connections = new Map<string, Connection & { call?: number; check?: number }>()
+  connections = new Map<string, Connection & { call?: number; check?: number; predict?: number }>()
   constructor(private limit = 128) {}
   async connection(id: string) {
     const c = this.connections.get(id)
@@ -289,7 +338,7 @@ export class MemoryStore implements RoomStore {
   async dropConnection(id: string) {
     this.connections.delete(id)
   }
-  async claim(id: string, slot: 'call' | 'check', now: number, cutoff: number) {
+  async claim(id: string, slot: 'call' | 'check' | 'predict', now: number, cutoff: number) {
     const c = this.connections.get(id)
     if (!c || (c[slot] !== undefined && c[slot]! > cutoff)) return false
     c[slot] = now
@@ -325,10 +374,19 @@ export class MemoryStore implements RoomStore {
     if (r.last && r.last.phase === state.phase && now - r.stateAt! < gap) return false
     const previous = r.last ?? null
     r.last = structuredClone(state)
+    delete r.driverPick
+    delete r.guidePick
     r.seq = seq
     r.stateAt = now
     if (state.phase === 'ready') r.decisions = []
     return previous
+  }
+  async predict(code: string, seq: number, seat: Seat, id: string, guess: Guess) {
+    const r = this.rooms.get(code)
+    const key = seat === 'driver' ? 'driverPick' : 'guidePick'
+    if (!r || r.seq !== seq || r.last?.phase !== 'result' || r[seat] !== id || r[key]) return false
+    r[key] = guess
+    return true
   }
   async record(code: string, decision: RoomDecision) {
     const r = this.rooms.get(code)

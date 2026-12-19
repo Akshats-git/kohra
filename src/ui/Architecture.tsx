@@ -116,7 +116,7 @@ export function ArchitectureDiagram() {
         y={340}
         w={224}
         title="Verified Permissions"
-        note="4 Cedar policies"
+        note="5 Cedar policies"
         tone="teal"
       />
       <Service

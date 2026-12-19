@@ -1,5 +1,13 @@
 import { useRef, useState, useEffect } from 'react'
-import type { Activity, SharedReplay, FromServer, Snapshot, Warning } from './protocol'
+import type {
+  Activity,
+  SharedReplay,
+  FromServer,
+  Snapshot,
+  Warning,
+  Predictions,
+  Guess,
+} from './protocol'
 
 const localRoom = () =>
   (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room'
@@ -19,10 +27,14 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   const [address, setAddress] = useState('')
   const [activity, setActivity] = useState<Activity | null>(null)
   const [shared, setShared] = useState<SharedReplay | null>(null)
+  const [predictions, setPredictions] = useState<Predictions>({ mine: null, other: null })
+  const resultSeq = useRef<number | null>(null)
   const timer = useRef(0)
   const seq = useRef(0)
   const keepalive = useRef(0)
   function clearRound() {
+    resultSeq.current = null
+    setPredictions({ mine: null, other: null })
     setShared(null)
     setActivity(null)
   }
@@ -83,6 +95,15 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
         case 'compare':
           setShared(msg.data)
           break
+        case 'prediction':
+          if (msg.seq !== resultSeq.current) break
+          // A late first receipt cannot hide either choice after the reveal.
+          setPredictions((prev) => ({
+            mine: prev.mine ?? msg.data.mine,
+            other:
+              prev.other && prev.other !== 'locked' ? prev.other : (msg.data.other ?? prev.other),
+          }))
+          break
         case 'activity':
           setActivity(msg.data)
           break
@@ -92,6 +113,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
           if (msg.seq <= latest) break
           latest = msg.seq
           if (msg.data.phase === 'ready') clearRound()
+          resultSeq.current = msg.data.phase === 'result' ? msg.seq : null
           setRemote(msg.data)
           break
         case 'error':
@@ -111,6 +133,9 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   function send(data: Snapshot | Warning | SharedReplay) {
     const ws = socket.current
     if (ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 16384) return false
+    if (typeof data === 'object' && 'phase' in data && data.phase === 'result') {
+      resultSeq.current = seq.current + 1
+    }
     ws.send(
       JSON.stringify(
         typeof data === 'string'
@@ -133,6 +158,13 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
   )
   return {
     checked,
+    predictions,
+    predict(guess: Guess) {
+      const ws = socket.current
+      if (ws?.readyState !== WebSocket.OPEN || resultSeq.current === null) return false
+      ws.send(JSON.stringify({ type: 'predict', seq: resultSeq.current, guess }))
+      return true
+    },
     checkRadio() {
       const ws = socket.current
       if (ws?.readyState === WebSocket.OPEN && !checked) ws.send(JSON.stringify({ type: 'check' }))
