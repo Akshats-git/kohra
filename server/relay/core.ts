@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import {
   validReplay,
   validState,
-  warnings,
+  validWarning,
   type FromServer,
   type Guess,
   type Phase,
@@ -205,7 +205,7 @@ export class Relay {
         this.gateway.send(room.driver, { type: 'check' }),
         this.gateway.send(id, { type: 'check' }),
       ])
-    } else if (msg.type === 'warning' && warnings.includes(msg.text)) {
+    } else if (msg.type === 'warning' && validWarning(msg.text, room.last?.trip)) {
       if (!(await this.store.claim(id, 'call', now, now - 480))) return
       const { policy, ms } = await this.decide(room, connection, 'warning', current)
       if (policy) await this.gateway.send(room.driver, { type: 'warning', text: msg.text })

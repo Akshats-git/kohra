@@ -26,7 +26,7 @@ export class Suspension {
       this.rate += (((accel * 0.0046 - this.pitch) * 150 - 14 * this.rate) * dt) / steps
       this.pitch += (this.rate * dt) / steps
     }
-    const edge = Math.abs(d.lateral) > 1.05
+    const edge = d.edge
     const bumps = 0.007 * Math.sin(d.metres * 0.52) + 0.003 * Math.cos(d.metres * 1.71)
     const vibration = edge ? 0.009 * Math.sin(d.metres * 4.7) : 0
     const sway = d.steer * Math.min(speed / 13, 1) * Math.exp(-d.sinceSight * 4)

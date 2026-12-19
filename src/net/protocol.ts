@@ -1,8 +1,11 @@
+import { gateAt, hazards, routeCall, symbols, toLock, type TripView } from '../game/trip.ts'
 import { forecastAt, toKmh, type Drive, type Encounter } from '../game/drive.ts'
 
 export type Phase = 'menu' | 'ready' | 'drive' | 'pause' | 'result'
 export const warnings = ['Fog ahead', 'Slow down', 'Bend left', 'Bend right'] as const
-export type Warning = (typeof warnings)[number]
+export type Warning = (typeof warnings)[number] | NonNullable<ReturnType<typeof routeCall>>
+export const validWarning = (value: unknown, trip?: TripView) =>
+  warnings.some((w) => w === value) || (typeof value === 'string' && value === routeCall(trip))
 /** Stamped by the driver at receipt. Speed is in displayed km/h, like the live HUD. */
 export type Callout = { text: Warning; speed: number; lead?: number }
 export type ReceivedCall = Callout & { at: number }
@@ -19,6 +22,7 @@ export function callSummary(d: Drive, call: ReceivedCall | null): Callout | null
 }
 export type Snapshot = {
   phase: Phase
+  trip?: TripView
   metres: number
   speed: number
   visibility: number
@@ -35,6 +39,7 @@ export function snapshot(d: Drive, phase: Phase, call: Callout | null = null): S
   return {
     phase,
     metres: Math.floor(d.metres),
+    ...(d.trip ? { trip: d.trip.view(d.metres, phase === 'result' ? d.sight : null) } : {}),
     speed: d.done ? 0 : Math.round(toKmh(d.speed)),
     visibility: Math.round(d.visibility),
     limit: forecastAt(d.road, d.metres),
@@ -58,6 +63,35 @@ export function isEncounter(e: Encounter) {
     (e.reaction === null || within(e.reaction, 0, e.visibility / e.speed + 0.01))
   )
 }
+function validTrip(t: TripView, s: Snapshot) {
+  if (
+    !t ||
+    s.retry ||
+    !Number.isInteger(t.leg) ||
+    !within(t.leg, 0, 2) ||
+    !Number.isInteger(t.best) ||
+    !within(t.best, 0, 12)
+  )
+    return false
+  const marks = (m: unknown) =>
+    Array.isArray(m) && m.length === 2 && m.every((v) => [-1, 0, 1].includes(v))
+  const i = gateAt(s.metres)
+  const active = i >= 0 && toLock(i, s.metres) > 0
+  return (
+    marks(t.marks) &&
+    typeof t.avoid === 'boolean' &&
+    (active ? !s.seen && symbols.includes(t.clue!) : t.clue === null && !t.avoid) &&
+    Array.isArray(t.history) &&
+    t.history.length === t.leg + Number(s.phase === 'result') &&
+    t.history.every(
+      (stamp) =>
+        stamp &&
+        hazards.includes(stamp.hazard) &&
+        typeof stamp.clear === 'boolean' &&
+        marks(stamp.marks),
+    )
+  )
+}
 export function validState(s: Snapshot) {
   return (
     s &&
@@ -68,9 +102,10 @@ export function validState(s: Snapshot) {
     within(s.limit, 10, 120) &&
     (s.dir === 1 || s.dir === -1) &&
     typeof s.seen === 'boolean' &&
+    (s.trip === undefined || validTrip(s.trip, s)) &&
     (s.call === null ||
       (s.call &&
-        warnings.includes(s.call.text) &&
+        warnings.some((w) => w === s.call?.text) &&
         within(s.call.speed, 0, 90) &&
         (s.call.lead === undefined ||
           (s.seen && within(s.call.lead, 0, Number.MAX_SAFE_INTEGER))))) &&

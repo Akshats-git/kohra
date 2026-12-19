@@ -1,3 +1,4 @@
+import { Trip, routeCall } from '../src/game/trip'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { localCedar } from '../server/permissions'
@@ -59,6 +60,33 @@ function finished() {
 }
 
 export function scenarios(name: string, store: () => RoomStore) {
+  test(name + ': route calls are bound to the current sign and survive phone rejoin', async () => {
+    const h = harness(store())
+    const { driver, guide, code } = await room(h)
+    h.take(driver)
+    const trip = new Trip()
+    const d = new Drive(trip.road, trip)
+    const first = snapshot(d, 'drive')
+    const text = routeCall(first.trip)
+    await h.send(driver, { type: 'state', seq: 1, data: first })
+    await h.send(guide, { type: 'warning', text })
+    assert.deepEqual(h.take(driver)[0], { type: 'warning', text })
+    h.tick(600)
+    d.advance(6.5, neutral())
+    const second = snapshot(d, 'drive')
+    await h.send(driver, { type: 'state', seq: 2, data: second })
+    await h.send(guide, { type: 'warning', text })
+    assert.deepEqual(h.take(driver), [])
+    await h.relay.disconnect(guide)
+    const replacement = h.id('replacement')
+    await h.relay.connect(replacement)
+    await h.send(replacement, { type: 'join', code })
+    assert.deepEqual(
+      h.take(replacement).find((e) => e.type === 'state'),
+      { type: 'state', seq: 2, data: second },
+    )
+  })
+
   test(name + ': join, radio check and seat limits', async () => {
     const h = harness(store())
     const { driver, guide, code } = await room(h)

@@ -1,3 +1,5 @@
+import type { Trip } from './trip.ts'
+
 /** All simulation distances are measured from the front bumper, in metres. */
 export const DECEL = 5
 export const STEP = 1 / 120
@@ -77,7 +79,10 @@ export class Drive {
   sinceSight = 0
   done = false
   private remainder = 0
-  constructor(road: Road = firstRoad) {
+  constructor(
+    road: Road = firstRoad,
+    readonly trip?: Trip,
+  ) {
     this.road = road
   }
   // Keep exactly one completed attempt. Every input and timer starts fresh.
@@ -86,6 +91,9 @@ export class Drive {
     const next = new Drive(this.road)
     next.previous = { event: { ...this.sight }, lateral: this.lateral }
     return next
+  }
+  get edge() {
+    return !this.trip && Math.abs(this.lateral) > 1.05
   }
   get visibility() {
     return visibilityAt(this.road, this.metres)
@@ -116,15 +124,22 @@ export class Drive {
       this.speed = clamp(prev + STEP * accel, 0, 90 / 3.6)
       if (this.speed < 0.05 && input.brake) this.speed = 0
       const ds = (prev + this.speed) * 0.5 * STEP
-      // Light steering assist keeps the car following the road when the controls are released.
-      this.steer += (Number(input.right) - Number(input.left) - this.steer) * STEP * 7
-      const bend = heading(this.road, this.metres) * 0.4
-      this.lateral = clamp(
-        this.lateral + (this.steer * 0.24 - this.lateral * 0.042 - bend) * ds,
-        -1.45,
-        1.45,
-      )
-      if (Math.abs(this.lateral) > 1.05) this.outside += STEP
+      if (this.trip) {
+        const x = this.trip.advance(this.metres, this.metres + ds)
+        const turn = ds ? ((x - this.lateral) * 5) / ds : 0
+        this.steer += (turn - this.steer) * STEP * 7
+        this.lateral = x
+      } else {
+        // Light steering assist keeps the car following the road when the controls are released.
+        this.steer += (Number(input.right) - Number(input.left) - this.steer) * STEP * 7
+        const bend = heading(this.road, this.metres) * 0.4
+        this.lateral = clamp(
+          this.lateral + (this.steer * 0.24 - this.lateral * 0.042 - bend) * ds,
+          -1.45,
+          1.45,
+        )
+        if (this.edge) this.outside += STEP
+      }
       this.metres += ds
       if (this.remaining <= this.road.visibility && this.speed > 0) {
         this.metres = this.road.truck - this.road.visibility
