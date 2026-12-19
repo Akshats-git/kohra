@@ -92,8 +92,11 @@ export function scenarios(name: string, store: () => RoomStore) {
     // A frame that arrives late (as Lambda invocations can) never overwrites newer state.
     await h.send(driver, { type: 'state', seq: 1, data: snapshot(d, 'ready') })
     assert.deepEqual(
-      h.take(guide).map((e) => e.type === 'state' && e.data.phase),
-      ['ready', 'drive'],
+      h.take(guide).map((e) => e.type === 'state' && [e.seq, e.data.phase]),
+      [
+        [1, 'ready'],
+        [2, 'drive'],
+      ],
     )
     await h.send(guide, { type: 'warning', text: 'Slow down' })
     assert.deepEqual(h.take(driver).at(0), { type: 'warning', text: 'Slow down' })
@@ -171,7 +174,9 @@ export function scenarios(name: string, store: () => RoomStore) {
     assert.deepEqual(h.take(driver), [{ type: 'peer', connected: false }])
     await h.relay.connect(replacement)
     await h.send(replacement, { type: 'join', code })
-    const joined = h.take(replacement).find((e) => e.type === 'activity')
+    const initial = h.take(replacement)
+    assert.equal(initial.find((e) => e.type === 'state')?.seq, 3)
+    const joined = initial.find((e) => e.type === 'activity')
     assert.ok(joined?.type === 'activity')
     assert.deepEqual(joined.data.decisions, [])
   })

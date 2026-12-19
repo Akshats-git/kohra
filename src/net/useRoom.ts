@@ -46,6 +46,7 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
     leave()
     setPending(true)
     seq.current = 0
+    let latest = -1
     const ws = (socket.current = new WebSocket(roomUrl))
     const timeout = setTimeout(() => ws.close(), 8000)
     ws.onopen = () =>
@@ -86,6 +87,10 @@ export function useRoom(acceptWarning: (text: Warning) => boolean) {
           setActivity(msg.data)
           break
         case 'state':
+          // Concurrent relay invocations can finish sending in the opposite
+          // order to their writes. A delayed drive must never reopen a result.
+          if (msg.seq <= latest) break
+          latest = msg.seq
           if (msg.data.phase === 'ready') clearRound()
           setRemote(msg.data)
           break

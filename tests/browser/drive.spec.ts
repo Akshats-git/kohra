@@ -105,11 +105,31 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await expect(page.locator('.call')).toContainText('Slow down')
   await guest.close()
   await expect(page.locator('.paired')).toContainText('Rejoin')
+  // Hold back a real approach update until after the result arrives.
+  let delayed = false
+  await third.routeWebSocket(/\/room$/, (phone) => {
+    const server = phone.connectToServer()
+    let late: string | undefined
+    server.onMessage((frame) => {
+      const msg = JSON.parse(frame.toString())
+      if (msg.type === 'state' && msg.data.phase === 'drive' && !late && !delayed) {
+        late = frame.toString()
+        return
+      }
+      phone.send(frame)
+      if (msg.type === 'state' && msg.data.phase === 'result' && late) {
+        phone.send(late)
+        delayed = true
+        late = undefined
+      }
+    })
+  })
   await third.goto('/?room=' + code)
   await expect(third.locator('.map')).toBeVisible()
   await expect(page.locator('.paired')).toContainText('Linked')
   await expect(page.getByText('Collision')).toBeVisible({ timeout: 55000 })
   await expect(third.getByText('Collision')).toBeVisible()
+  expect(delayed).toBe(true)
   for (const player of [page, third]) {
     await expect(player.locator('.radioLog')).toContainText('Slow down')
     await expect(player.locator('.radioLog')).toContainText('s before sight')

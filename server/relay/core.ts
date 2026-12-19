@@ -25,6 +25,7 @@ export type RoomRecord = {
   guide?: string
   guidePlayer?: string
   last?: Snapshot
+  seq?: number
   decisions?: RoomDecision[]
 }
 
@@ -163,7 +164,7 @@ export class Relay {
       const seq = Number.isSafeInteger(msg.seq) && msg.seq >= 0 ? msg.seq : now
       const previous = await this.store.saveState(room.code, msg.data, seq, now, 40)
       if (previous === false) return
-      if (room.guide) await this.gateway.send(room.guide, { type: 'state', data: msg.data })
+      if (room.guide) await this.gateway.send(room.guide, { type: 'state', seq, data: msg.data })
       if (msg.data.phase === 'result' && previous?.phase !== 'result')
         await this.record(room, {
           action: 'state',
@@ -252,7 +253,8 @@ export class Relay {
       await this.store.saveConnection({ ...connection, code, seat: 'guide' })
       await this.gateway.send(id, { type: 'room', role: 'guide', code })
       await this.gateway.send(room.driver, { type: 'peer', connected: true })
-      if (room.last) await this.gateway.send(id, { type: 'state', data: room.last })
+      if (room.last)
+        await this.gateway.send(id, { type: 'state', seq: room.seq ?? 0, data: room.last })
       await this.activity(room, [id])
     } else return this.reject(id, 'Host or join a room first.')
   }
@@ -274,7 +276,7 @@ export class Relay {
 
 /** Rooms held in process memory for local and LAN play. */
 export class MemoryStore implements RoomStore {
-  rooms = new Map<string, RoomRecord & { seq?: number; stateAt?: number }>()
+  rooms = new Map<string, RoomRecord & { stateAt?: number }>()
   connections = new Map<string, Connection & { call?: number; check?: number }>()
   constructor(private limit = 128) {}
   async connection(id: string) {

@@ -92,8 +92,8 @@ export class DynamoStore implements RoomStore {
       new GetCommand({ TableName: this.table, Key: { pk: 'r#' + code }, ConsistentRead: true }),
     )
     if (!Item) return undefined
-    const { driver, driverPlayer, guide, guidePlayer, last, decisions } = Item
-    return { code, driver, driverPlayer, guide, guidePlayer, last, decisions } as RoomRecord
+    const { driver, driverPlayer, guide, guidePlayer, last, seq, decisions } = Item
+    return { code, driver, driverPlayer, guide, guidePlayer, last, seq, decisions } as RoomRecord
   }
   createRoom({ code, driver, driverPlayer }: RoomRecord) {
     return this.conditional(() =>

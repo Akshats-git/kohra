@@ -119,5 +119,5 @@ export type FromServer =
   | { type: 'error'; message: string }
   | { type: 'activity'; data: Activity }
   | { type: 'compare'; data: SharedReplay }
-  | { type: 'state'; data: Snapshot }
+  | { type: 'state'; seq: number; data: Snapshot }
   | { type: 'warning'; text: Warning }
