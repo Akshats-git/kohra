@@ -35,7 +35,7 @@ test('solo keyboard, pause, stop, replay and retry', async ({ page }) => {
   await expect(page.locator('.filmView.other')).toBeInViewport()
   await page.keyboard.press('Escape')
   await expect(page.locator('.alt .bad')).toBeVisible()
-  await page.getByText('Drive again').click()
+  await page.getByText('New road').click()
   await expect(page.locator('.count')).toBeVisible()
   expect(errors).toEqual([])
 })
@@ -44,6 +44,7 @@ test('co-op host, code and link join, navigator control and shared crash', async
   browser,
   page,
 }) => {
+  test.setTimeout(170000)
   const requests: unknown[] = []
   page.on('request', (request) => {
     if (request.url().endsWith('/api/review')) requests.push(request.postDataJSON())
@@ -113,6 +114,33 @@ test('co-op host, code and link join, navigator control and shared crash', async
   await third.getByLabel('Close activity').click()
   await page.getByLabel('Back to debrief').click()
   expect(requests).toEqual([{ speed: 70 / 3.6, visibility: 40, reaction: null }])
+  await page.getByRole('button', { name: /Second chance/ }).click()
+  await expect(third.getByText('Second chance')).toBeVisible()
+  await expect(page.locator('.notice')).toBeVisible()
+  await page.keyboard.down('Space')
+  await expect(page.locator('.speed span')).toHaveText(/^4[0-9]$/)
+  await page.keyboard.up('Space')
+  await page.getByText('Brake now').waitFor({ timeout: 65000 })
+  await page.keyboard.press('Space')
+  await expect(page.getByText('Stopped in time')).toBeVisible()
+  for (const player of [page, third]) {
+    await expect(player.getByRole('button', { name: 'Both drives' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(player.locator('.brakeTimes')).toContainText('No brake')
+    await expect(player.locator('.radioLog')).toHaveCount(0)
+    await expect(player.locator('.alt .bad')).toContainText('Impact at 70 km/h')
+  }
+  await page.getByRole('button', { name: 'What if' }).click()
+  await page.getByLabel(/What if ·/).fill('85')
+  await third.getByText('Play on driver’s screen').click()
+  await expect(page.locator('.filmTop')).toContainText('Two recorded drives')
+  await expect(page.locator('.other .filmTitle')).toContainText('No brake')
+  await page.getByLabel('Back to debrief').click()
+  await expect(page.locator('.alt .bad')).toHaveText('Impact at 70 km/h')
+  expect(requests).toHaveLength(2)
+  expect(Object.keys(requests[1] as object).sort()).toEqual(['reaction', 'speed', 'visibility'])
   await page.getByLabel('Main menu').click()
   await expect(third.getByRole('alert')).toContainText('closed')
   expect(highwayLoads).toEqual([])

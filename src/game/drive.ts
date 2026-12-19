@@ -49,6 +49,7 @@ export function heading(road: Road, z: number) {
 
 export class Drive {
   road: Road
+  previous: { event: Encounter; lateral: number } | null = null
   metres = 0
   speed = 70 / 3.6
   lateral = 0
@@ -61,6 +62,13 @@ export class Drive {
   private remainder = 0
   constructor(road: Road = firstRoad) {
     this.road = road
+  }
+  // Keep exactly one completed attempt. Every input and timer starts fresh.
+  retry() {
+    if (!this.done || !this.sight) throw new Error('Finish the drive before comparing attempts')
+    const next = new Drive(this.road)
+    next.previous = { event: { ...this.sight }, lateral: this.lateral }
+    return next
   }
   get visibility() {
     return visibilityAt(this.road, this.metres)

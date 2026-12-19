@@ -15,6 +15,8 @@ export type Snapshot = {
   seen: boolean
   call: Callout | null
   result: Encounter | null
+  retry: boolean
+  previous: Encounter | null
 }
 export function snapshot(d: Drive, phase: Phase, call: Callout | null = null): Snapshot {
   return {
@@ -27,6 +29,8 @@ export function snapshot(d: Drive, phase: Phase, call: Callout | null = null): S
     call,
     seen: !!d.sight,
     result: phase === 'result' ? d.sight : null,
+    retry: !!d.previous,
+    previous: phase === 'result' ? (d.previous?.event ?? null) : null,
   }
 }
 function within(value: unknown, min: number, max: number) {
@@ -52,7 +56,15 @@ export function validState(s: Snapshot) {
     typeof s.seen === 'boolean' &&
     (s.call === null ||
       (s.call && warnings.includes(s.call.text) && within(s.call.speed, 0, 90))) &&
-    (s.phase === 'result' ? s.seen && isEncounter(s.result!) : s.result === null)
+    typeof s.retry === 'boolean' &&
+    (s.phase === 'result'
+      ? s.seen &&
+        isEncounter(s.result!) &&
+        s.result!.visibility === s.limit &&
+        (s.retry
+          ? isEncounter(s.previous!) && s.previous!.visibility === s.limit
+          : s.previous === null)
+      : s.result === null && s.previous === null)
   )
 }
 export type RoomDecision = {
@@ -61,11 +73,17 @@ export type RoomDecision = {
   policy: string
 }
 export type Activity = { version: string; decisions: RoomDecision[] }
-export type SharedReplay = { speed: number; hypothesis: boolean }
-export function validReplay(value: SharedReplay, event: Encounter | null | undefined) {
+export type SharedReplay =
+  { mode: 'speed'; speed: number; hypothesis: boolean } | { mode: 'previous' }
+export function validReplay(
+  value: SharedReplay,
+  event: Encounter | null | undefined,
+  previous?: Encounter | null,
+) {
+  if (!event || !value) return false
+  if (value.mode === 'previous') return !!previous && previous.visibility === event.visibility
   return (
-    !!event &&
-    !!value &&
+    value.mode === 'speed' &&
     Number.isInteger(value.speed) &&
     within(value.speed, 5, 100) &&
     typeof value.hypothesis === 'boolean' &&

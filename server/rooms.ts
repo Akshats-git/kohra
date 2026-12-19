@@ -136,10 +136,14 @@ export function attachRooms(server: import('node:net').Server) {
         record(joined, { action: 'warning', phase: current.phase, policy })
       } else if (msg.type === 'compare' && now - lastCall > 1500) {
         const policy = authorize(code, joined.members, player, 'compare', current)
-        if (!policy || !validReplay(msg.data, joined.last?.result)) return
+        if (!policy || !validReplay(msg.data, joined.last?.result, joined.last?.previous)) return
         lastCall = now
-        const { speed, hypothesis } = msg.data
-        const event = { type: 'compare', data: { speed, hypothesis } } as const
+        // Only relay a selection. Both recordings come from the driver.
+        const { mode, speed, hypothesis } = msg.data
+        const event: FromServer = {
+          type: 'compare',
+          data: mode === 'previous' ? { mode } : { mode, speed, hypothesis },
+        }
         send(joined.driver, event)
         send(joined.guide, event)
         record(joined, { action: 'compare', phase: current.phase, policy })

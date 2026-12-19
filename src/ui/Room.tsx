@@ -112,7 +112,9 @@ function Route({ info: s }: { info: Snapshot }) {
     s.phase === 'pause'
       ? 'Driver paused'
       : s.phase === 'ready'
-        ? 'Drive starting…'
+        ? s.retry
+          ? 'Second chance'
+          : 'Drive starting…'
         : s.seen
           ? 'Truck in sight'
           : s.metres < 95
@@ -212,7 +214,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
     if (room.send(w)) setSent(w)
   }
   if (s?.result)
-    return <Replay guest room={room} event={s.result} call={s.call} exit={exit} again={() => {}} />
+    return <Replay room={room} event={s.result} previous={s.previous} call={s.call} exit={exit} />
   const right = (s?.dir ?? 1) > 0
   const locked = !!sent || s?.phase !== 'drive' || s.seen
   return (

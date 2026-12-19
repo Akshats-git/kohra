@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, type RefObject, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { replayView, type SplitFrame } from '../game/comparison'
+import { brakeLabel, replayView, type SplitFrame } from '../game/comparison'
 import type { Encounter } from '../game/drive'
 
 export type Pair = RefObject<SplitFrame | null>
@@ -11,6 +11,7 @@ export function SplitReplay({
   other,
   time,
   hypothesis,
+  recordedPair,
   close,
   children,
 }: {
@@ -19,10 +20,15 @@ export function SplitReplay({
   other: Encounter
   time: number
   hypothesis: boolean
+  recordedPair: boolean
   close: () => void
   children: ReactNode
 }) {
-  const frame: SplitFrame = { time, views: [replayView(event, time), replayView(other, time)] }
+  const frame: SplitFrame = {
+    time,
+    recordedPair,
+    views: [replayView(event, time), replayView(other, time)],
+  }
   useLayoutEffect(() => {
     pair.current = frame
     return () => {
@@ -44,17 +50,21 @@ export function SplitReplay({
         </button>
         <span>
           {event.visibility} m fog ·{' '}
-          {hypothesis
-            ? 'Second car brakes after 1 s'
-            : event.reaction === null
-              ? 'No brake input'
-              : 'Same ' + event.reaction.toFixed(2) + ' s delay'}
+          {recordedPair
+            ? 'Two recorded drives'
+            : hypothesis
+              ? 'Second car brakes after 1 s'
+              : event.reaction === null
+                ? 'No brake input'
+                : 'Same ' + event.reaction.toFixed(2) + ' s delay'}
         </span>
       </div>
       {frame.views.map((v, i) => (
         <div key={i} className={'filmView' + (i ? ' other' : '') + (v.hit ? ' collision' : '')}>
           <div className="filmTitle">
-            {i ? 'What if' : 'Your run'} · {v.entry} km/h
+            {recordedPair ? (i ? 'Last drive' : 'This drive') : i ? 'What if' : 'Your run'} ·{' '}
+            {v.entry} km/h
+            {recordedPair && <small>{brakeLabel(i ? other : event)}</small>}
           </div>
           <div className="filmData">
             <span>{v.status}</span>

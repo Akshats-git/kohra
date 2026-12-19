@@ -45,8 +45,8 @@ test('a former navigator loses permission when the seat changes hands', () => {
 test('only a missing brake can be replaced on the comparison car', () => {
   const run = { speed: 15, visibility: 40, reaction: 0.9 }
   for (const speed of [0, 4, 25.5, 101, Infinity])
-    assert.equal(validReplay({ speed, hypothesis: false }, run), false)
-  const request = { speed: 70, hypothesis: true }
+    assert.equal(validReplay({ mode: 'speed', speed, hypothesis: false }, run), false)
+  const request = { mode: 'speed', speed: 70, hypothesis: true } as const
   assert.equal(validReplay(request, run), false)
   assert.equal(validReplay(request, null), false)
   assert.equal(validReplay(request, { ...run, reaction: null }), true)

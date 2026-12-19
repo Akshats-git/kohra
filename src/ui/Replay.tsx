@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Play, Pause, RotateCcw, House, ArrowRight, Radio, Columns2, Send } from 'lucide-react'
+import { Play, Pause, RotateCcw, House, Shuffle, Radio, Columns2, Send } from 'lucide-react'
 import type { Callout } from '../net/protocol'
-import { comparisonSpeed } from '../game/comparison'
+import { brakeLabel, comparisonSpeed } from '../game/comparison'
 import { stopping, toKmh, type Encounter } from '../game/drive'
 import { checkedReview, inspect, lessons, type Review } from '../game/review'
 import { RoomActivity } from './RoomActivity'
@@ -82,11 +82,13 @@ function Lane({
 
 function Comparison({
   event,
+  previous,
   call,
   room,
   pair,
 }: {
   event: Encounter
+  previous: Encounter | null
   call: Callout | null
   room: Room
   pair?: Pair
@@ -97,8 +99,14 @@ function Comparison({
   const shared = room.shared
   const [speed, setSpeed] = useState(() => comparisonSpeed(event, call))
   const [hypothesis, setHypothesis] = useState(false)
+  const [compareDrives, setCompareDrives] = useState(!!previous)
+  const recorded = compareDrives ? previous : null
   const original = stopping(event)
-  const alternative = { ...event, speed: speed / 3.6, reaction: hypothesis ? 1 : event.reaction }
+  const alternative = recorded ?? {
+    ...event,
+    speed: speed / 3.6,
+    reaction: hypothesis ? 1 : event.reaction,
+  }
   const other = stopping(alternative)
   const duration = Math.max(original.duration, other.duration)
   const [time, setTime] = useState(0)
@@ -139,8 +147,11 @@ function Comparison({
   }
   useEffect(() => {
     if (!shared) return
-    setSpeed(shared.speed)
-    setHypothesis(shared.hypothesis)
+    setCompareDrives(shared.mode === 'previous')
+    if (shared.mode === 'speed') {
+      setSpeed(shared.speed)
+      setHypothesis(shared.hypothesis)
+    }
     setSent(true)
     if (pair) setFilm(true)
     replay()
@@ -186,6 +197,7 @@ function Comparison({
         other={alternative}
         time={t}
         hypothesis={hypothesis}
+        recordedPair={!!recorded}
         close={() => {
           setFilm(false)
           seek(duration)
@@ -196,59 +208,96 @@ function Comparison({
     )
   return (
     <div className="comparison">
+      {previous && (
+        <div className="compareModes" role="group" aria-label="Replay comparison">
+          <button
+            aria-pressed={compareDrives}
+            onClick={() => {
+              setCompareDrives(true)
+              replay()
+            }}
+          >
+            Both drives
+          </button>
+          <button
+            aria-pressed={!compareDrives}
+            onClick={() => {
+              setCompareDrives(false)
+              replay()
+            }}
+          >
+            What if
+          </button>
+        </div>
+      )}
       <div className="between replayKey">
         <span>Coasting</span>
         <span>Braking</span>
         <b>{event.visibility} m visible</b>
       </div>
-      <Lane run={original} event={event} title="Your run" time={t} />
+      <Lane run={original} event={event} title={recorded ? 'This drive' : 'Your run'} time={t} />
       <Lane
         run={other}
         event={alternative}
         alt
         title={
-          hypothesis
-            ? '1 s delay'
-            : call?.speed === speed && speed !== Math.round(toKmh(event.speed))
-              ? 'At first call'
-              : 'What if'
+          recorded
+            ? 'Last drive'
+            : hypothesis
+              ? '1 s delay'
+              : call?.speed === speed && speed !== Math.round(toKmh(event.speed))
+                ? 'At first call'
+                : 'What if'
         }
         time={t}
       />
       {transport}
-      <div className="adjust">
-        <label htmlFor="speed">What if · {speed} km/h</label>
-        <input
-          id="speed"
-          type="range"
-          min="5"
-          max="100"
-          value={speed}
-          onChange={(e) => {
-            setSpeed(Number(e.target.value))
-            seek(duration)
-          }}
-        />
-      </div>
-      {event.reaction === null && (
-        <button
-          className="assume"
-          onClick={() => {
-            setHypothesis(!hypothesis)
-            replay()
-          }}
-        >
-          {hypothesis ? 'Restore no brake input' : 'Try a 1 s delay in the comparison'}
-        </button>
+      {recorded ? (
+        <div className="brakeTimes">
+          <span>
+            This drive <b>{brakeLabel(event)}</b>
+          </span>
+          <span>
+            Last drive <b>{brakeLabel(recorded)}</b>
+          </span>
+        </div>
+      ) : (
+        <>
+          <div className="adjust">
+            <label htmlFor="speed">What if · {speed} km/h</label>
+            <input
+              id="speed"
+              type="range"
+              min="5"
+              max="100"
+              value={speed}
+              onChange={(e) => {
+                setSpeed(Number(e.target.value))
+                seek(duration)
+              }}
+            />
+          </div>
+          {event.reaction === null && (
+            <button
+              className="assume"
+              onClick={() => {
+                setHypothesis(!hypothesis)
+                replay()
+              }}
+            >
+              {hypothesis ? 'Restore no brake input' : 'Try a 1 s delay in the comparison'}
+            </button>
+          )}
+          <div className="caption">
+            {hypothesis
+              ? 'Hypothetical brake · Second car only'
+              : event.reaction === null
+                ? 'Neither car brakes'
+                : 'Same brake delay · ' + event.reaction.toFixed(2) + ' s'}{' '}
+            · 5 m/s² braking
+          </div>
+        </>
       )}
-      <div className="caption">
-        {hypothesis
-          ? 'Hypothetical brake · Second car only'
-          : event.reaction === null
-            ? 'Neither car brakes'
-            : 'Same brake delay · ' + event.reaction.toFixed(2) + ' s'}{' '}
-        · 5 m/s² braking
-      </div>
       {pair ? (
         <button
           className="viewPair"
@@ -266,7 +315,9 @@ function Comparison({
           disabled={sending}
           onClick={() => {
             setSent(false)
-            setSending(room.send({ speed, hypothesis }))
+            setSending(
+              room.send(recorded ? { mode: 'previous' } : { mode: 'speed', speed, hypothesis }),
+            )
           }}
         >
           <Send size={16} />
@@ -279,21 +330,24 @@ function Comparison({
 
 export function Replay({
   event,
+  previous,
   again,
+  retry,
   exit,
-  guest = false,
   pair,
   room,
   call,
 }: {
   event: Encounter
-  again: () => void
+  previous: Encounter | null
+  again?: () => void
+  retry?: () => void
   exit: () => void
-  guest?: boolean
   room: Room
   pair?: Pair
   call: Callout | null
 }) {
+  const guest = !pair
   const [coach, setCoach] = useState<Review>(() => ({
     lesson: inspect(event).lesson,
     source: 'local',
@@ -362,7 +416,7 @@ export function Replay({
             </div>
           )}
         </div>
-        <Comparison event={event} call={call} room={room} pair={pair} />
+        <Comparison event={event} previous={previous} call={call} room={room} pair={pair} />
         <div className="tip">
           <label>
             {coach.source === 'local'
@@ -376,10 +430,18 @@ export function Replay({
         {guest ? (
           <p className="waiting">Waiting for the driver to retry…</p>
         ) : (
-          <button className="main full" onClick={again}>
-            <RotateCcw size={17} />
-            Drive again <ArrowRight className="end" size={18} />
-          </button>
+          <div className="driveChoices">
+            <button className="main" onClick={retry}>
+              <RotateCcw size={17} />
+              <span>
+                Second chance<small>Same road</small>
+              </span>
+            </button>
+            <button className="minor" onClick={again}>
+              <Shuffle size={16} />
+              New road
+            </button>
+          </div>
         )}
       </section>
     </div>

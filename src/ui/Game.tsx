@@ -141,11 +141,12 @@ export function Game() {
     setPhase(next)
     if (next !== 'drive') motor.roll(0)
   }
-  function start(fresh = false) {
+  function start(mode: 'first' | 'new' | 'retry' = 'first') {
     setModal(null)
     firstCall.current = null
     room.clearRound()
-    drive.current = new Drive(fresh ? nextRoad() : undefined)
+    drive.current =
+      mode === 'retry' ? drive.current.retry() : new Drive(mode === 'new' ? nextRoad() : undefined)
     setHud(read(drive.current))
     readyAt.current = performance.now()
     setCount(3)
@@ -382,8 +383,12 @@ export function Game() {
           {phase === 'ready' ? (
             <div className="count">
               <h2>{count}</h2>
-              <b>Slow down before the fog.</b>
-              <span>Brake when the truck appears.</span>
+              <b>{drive.current.previous ? 'Second chance' : 'Slow down before the fog.'}</b>
+              <span>
+                {drive.current.previous
+                  ? 'Same road · Same fog · Try a new approach'
+                  : 'Brake when the truck appears.'}
+              </span>
             </div>
           ) : (
             <div className="notice" role="status">
@@ -440,7 +445,7 @@ export function Game() {
               <Play size={17} />
               Resume
             </button>
-            <button className="minor full" onClick={() => start(true)}>
+            <button className="minor full" onClick={() => start('new')}>
               <RotateCcw size={17} />
               Restart
             </button>
@@ -456,7 +461,9 @@ export function Game() {
           pair={pair}
           call={firstCall.current}
           event={drive.current.sight}
-          again={() => start(true)}
+          previous={drive.current.previous?.event ?? null}
+          retry={() => start('retry')}
+          again={() => start('new')}
           exit={exit}
         />
       )}

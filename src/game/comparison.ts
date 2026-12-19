@@ -36,4 +36,10 @@ export function replayView(event: Encounter, time: number) {
   }
 }
 export type ReplayView = ReturnType<typeof replayView>
-export type SplitFrame = { time: number; views: [ReplayView, ReplayView] }
+export type SplitFrame = { time: number; recordedPair: boolean; views: [ReplayView, ReplayView] }
+
+export function brakeLabel(event: Encounter) {
+  if (event.reaction === null) return 'No brake'
+  if (event.reaction === 0) return 'Immediate brake'
+  return event.reaction.toFixed(2) + ' s delay'
+}

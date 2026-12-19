@@ -337,7 +337,14 @@ export function highway(canvas: HTMLCanvasElement) {
   }
   let rig: Suspension, car: Drive
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  function draw(d: Drive, home: boolean, time: number, settling = 0, gap?: number) {
+  function draw(
+    d: Drive,
+    home: boolean,
+    time: number,
+    settling = 0,
+    gap?: number,
+    lateral = d.lateral,
+  ) {
     if (car !== d) {
       rig = new Suspension(d)
       car = d
@@ -349,7 +356,7 @@ export function highway(canvas: HTMLCanvasElement) {
     const wide = camera.aspect > 1.06
     const m = home ? 0 : gap === undefined ? d.metres : road.truck - gap
     const range = home ? 69 : d.visibility
-    const x = centre(road, m) + (home ? -1.2 : d.lateral)
+    const x = centre(road, m) + (home ? -1.2 : lateral)
     const truckZ = home ? (wide ? 12 : 16) : road.truck
     const wave = Math.sin(time * 5.8) > 0.05 ? 1 : 0.16
     const canSee = home || !!d.sight
@@ -392,8 +399,8 @@ export function highway(canvas: HTMLCanvasElement) {
     shell.position.copy(camera.position)
     renderer.render(scene, camera)
   }
-  // Reuse the highway and GL context. The two views share the truck, lateral
-  // position, lighting and clock. Only the distance travelled can differ.
+  // Synchronize both views at first sight. An actual previous drive keeps its
+  // own lateral position. A speed experiment holds the camera offset constant.
   function drawPair(d: Drive, frame: SplitFrame) {
     if (previous === frame) return
     previous = frame
@@ -409,7 +416,8 @@ export function highway(canvas: HTMLCanvasElement) {
         y = stacked ? (1 - i) * height : 0
       renderer.setViewport(x, y, width, height)
       renderer.setScissor(x, y, width, height)
-      draw(d, false, d.elapsed - d.sinceSight + frame.time, 0, v.gap)
+      const lateral = frame.recordedPair && i === 1 ? d.previous?.lateral : d.lateral
+      draw(d, false, d.elapsed - d.sinceSight + frame.time, 0, v.gap, lateral)
     })
     renderer.setScissorTest(false)
     renderer.setViewport(0, 0, w, h)
