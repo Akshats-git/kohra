@@ -22,9 +22,9 @@ const lifetime = 4 * 3600
 const failed = (e: unknown) => e instanceof ConditionalCheckFailedException
 
 /**
- * One table, two item kinds: `c#<connectionId>` for a socket and its seat,
- * `r#<code>` for a room. Every rule that matters under concurrency (one
- * navigator per room, newer state only, one practice call) is a conditional write.
+ * The relay uses `c#<connectionId>` for a socket and its seat, `r#<code>` for a room,
+ * and `day#<day>#<route>` for standings. Concurrency rules (one
+ * navigator per room, newer state only, one practice call) use conditional writes.
  */
 export class DynamoStore implements RoomStore {
   private db: DynamoDBDocumentClient

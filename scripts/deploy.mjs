@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util'
 const { values: args } = parseArgs({
   options: {
     account: { type: 'string' },
+    'site-only': { type: 'boolean', default: false },
     delivery: { type: 'string', default: 'regional' },
     authorization: { type: 'string', default: 'cedar' },
     profile: { type: 'string', default: process.env.KOHRA_PROFILE ?? 'kohra' },
@@ -46,81 +47,85 @@ if (!args.account || args.account !== account) {
   )
   process.exit(1)
 }
-console.log(`Account ${account} · ${region} · stack ${stack} · model ${model || 'none'}`)
-
-step('Bundling game files, relay and reviewer Lambdas')
-run('npm', ['run', 'build:lambdas'])
-
-step('Packaging')
-const artifacts = `kohra-deploy-${account}-${region}`
-try {
-  aws('s3api', 'head-bucket', '--bucket', artifacts)
-} catch {
-  aws(
-    's3api',
-    'create-bucket',
-    '--bucket',
-    artifacts,
-    ...(region === 'us-east-1'
-      ? []
-      : ['--create-bucket-configuration', `LocationConstraint=${region}`]),
-  )
-  aws(
-    's3api',
-    'put-public-access-block',
-    '--bucket',
-    artifacts,
-    '--public-access-block-configuration',
-    'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true',
-  )
-  aws(
-    's3api',
-    'put-bucket-lifecycle-configuration',
-    '--bucket',
-    artifacts,
-    '--lifecycle-configuration',
-    JSON.stringify({
-      Rules: [{ ID: 'expire', Status: 'Enabled', Filter: {}, Expiration: { Days: 14 } }],
-    }),
-  )
-}
+console.log(`Account ${account} · ${region} · stack ${stack}`)
 mkdirSync('.build', { recursive: true })
-aws(
-  'cloudformation',
-  'package',
-  '--template-file',
-  'template.yaml',
-  '--s3-bucket',
-  artifacts,
-  '--s3-prefix',
-  stack,
-  '--output-template-file',
-  '.build/packaged.yaml',
-)
 
-step('Deploying the stack with ' + delivery + ' delivery')
-run('aws', [
-  'cloudformation',
-  'deploy',
-  '--template-file',
-  '.build/packaged.yaml',
-  '--stack-name',
-  stack,
-  '--capabilities',
-  'CAPABILITY_IAM',
-  'CAPABILITY_AUTO_EXPAND',
-  '--parameter-overrides',
-  `CoachModel=${model}`,
-  `SiteDelivery=${delivery}`,
-  `RoomAuthorization=${authorization}`,
-  '--no-fail-on-empty-changeset',
-  '--tags',
-  'project=kohra',
-  '--profile',
-  profile,
-  '--region',
-  region,
-])
+if (!args['site-only']) {
+  step('Preparing infrastructure with model ' + (model || 'none'))
+
+  step('Bundling game files, relay and reviewer Lambdas')
+  run('npm', ['run', 'build:lambdas'])
+
+  step('Packaging')
+  const artifacts = `kohra-deploy-${account}-${region}`
+  try {
+    aws('s3api', 'head-bucket', '--bucket', artifacts)
+  } catch {
+    aws(
+      's3api',
+      'create-bucket',
+      '--bucket',
+      artifacts,
+      ...(region === 'us-east-1'
+        ? []
+        : ['--create-bucket-configuration', `LocationConstraint=${region}`]),
+    )
+    aws(
+      's3api',
+      'put-public-access-block',
+      '--bucket',
+      artifacts,
+      '--public-access-block-configuration',
+      'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true',
+    )
+    aws(
+      's3api',
+      'put-bucket-lifecycle-configuration',
+      '--bucket',
+      artifacts,
+      '--lifecycle-configuration',
+      JSON.stringify({
+        Rules: [{ ID: 'expire', Status: 'Enabled', Filter: {}, Expiration: { Days: 14 } }],
+      }),
+    )
+  }
+  aws(
+    'cloudformation',
+    'package',
+    '--template-file',
+    'template.yaml',
+    '--s3-bucket',
+    artifacts,
+    '--s3-prefix',
+    stack,
+    '--output-template-file',
+    '.build/packaged.yaml',
+  )
+
+  step('Deploying the stack with ' + delivery + ' delivery')
+  run('aws', [
+    'cloudformation',
+    'deploy',
+    '--template-file',
+    '.build/packaged.yaml',
+    '--stack-name',
+    stack,
+    '--capabilities',
+    'CAPABILITY_IAM',
+    'CAPABILITY_AUTO_EXPAND',
+    '--parameter-overrides',
+    `CoachModel=${model}`,
+    `SiteDelivery=${delivery}`,
+    `RoomAuthorization=${authorization}`,
+    '--no-fail-on-empty-changeset',
+    '--tags',
+    'project=kohra',
+    '--profile',
+    profile,
+    '--region',
+    region,
+  ])
+}
 const outputs = Object.fromEntries(
   JSON.parse(
     aws(
@@ -135,11 +140,18 @@ const outputs = Object.fromEntries(
     ),
   ).map((o) => [o.OutputKey, o.OutputValue]),
 )
+if (
+  !outputs.SiteBucketName ||
+  !outputs.RoomUrl?.startsWith('wss://') ||
+  !outputs.SiteUrl?.startsWith('https://') ||
+  !outputs.RoomAuthorization
+)
+  throw new Error('The selected stack is missing Kohra deployment outputs')
 writeFileSync('.build/outputs.json', JSON.stringify(outputs, null, 2))
 
 step('Building the game for ' + outputs.SiteUrl)
 run('npm', ['run', 'build'], {
-  VITE_SITE_DELIVERY: delivery,
+  VITE_SITE_DELIVERY: outputs.DistributionId ? 'cloudfront' : 'regional',
   VITE_ROOM_URL: outputs.RoomUrl,
   VITE_ROOM_AUTHORIZATION: outputs.RoomAuthorization,
 })
@@ -159,7 +171,6 @@ aws(
   'sync',
   'dist',
   bucket,
-  '--delete',
   '--exclude',
   'assets/*',
   '--exclude',

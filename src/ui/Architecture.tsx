@@ -137,12 +137,12 @@ export function ArchitectureDiagram() {
         y={462}
         w={224}
         title="Amazon Bedrock"
-        note="Nova Micro · 1 line"
+        note="Nova Micro · optional"
         tone="coral"
       />
 
       <Flow d="M266 232C296 232 296 149 322 149" label="HTTPS" at={[270, 128]} />
-      <Flow d="M570 149H636" label={edge ? 'OAC' : 'GetObject'} at={[576, 139]} />
+      <Flow d="M570 149H636" label={edge ? 'OAC' : 'GET'} at={[592, 139]} />
       <Flow d="M266 325H322" tone="amber" />
       <Flow d="M322 343H270" tone="amber" />
       <Flow d="M570 325H636" label="$default" at={[574, 314]} tone="amber" />

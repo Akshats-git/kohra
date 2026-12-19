@@ -81,7 +81,7 @@ const reply = (statusCode: number, body: object) => ({
   body: JSON.stringify(body),
 })
 
-/** Invoked directly by the local server, or through API Gateway behind CloudFront at /api/review. */
+/** Invoked directly by the local server, or through API Gateway at /api/review. */
 export async function handler(event: Encounter | HttpEvent) {
   const coach = process.env.COACH_MODEL ? ask : undefined
   if (!('requestContext' in event)) return review(event, coach)
