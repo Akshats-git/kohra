@@ -42,6 +42,7 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
   await driver.clock.fastForward(250)
   await save(driver, 'lobby')
   await driver.getByText('Start road trip').click()
+  let challenge = ''
   const screens = [
     { width: 320, height: 568 },
     { width: 568, height: 320 },
@@ -134,6 +135,17 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
         }),
       )
       expect(cards[0].equals(cards[1])).toBe(true)
+      // Intercept native share without opening an external app.
+      await guide.evaluate(() => {
+        Object.defineProperty(navigator, 'share', {
+          value: async (data: ShareData) => {
+            document.body.dataset.challenge = data.url
+          },
+        })
+      })
+      await guide.getByRole('button', { name: 'Share route challenge' }).tap()
+      challenge = (await guide.locator('body').getAttribute('data-challenge'))!
+      expect(challenge).toBe(new URL('/?route=DL44&target=12', driver.url()).href)
     }
     await driver.locator('.ticket .main').click()
   }
@@ -149,4 +161,16 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
   await expect(guide.locator('.clue button')).toBeEnabled()
   expect(errors).toEqual([])
   await guide.close()
+  await driver.goto(challenge)
+  await expect(driver.getByText('Match 12/12', { exact: false })).toBeVisible()
+  await driver.getByRole('button', { name: 'Host DL44' }).click()
+  await expect(driver.getByRole('dialog')).toContainText('Match 12/12 · DL44')
+  await expect(driver.locator('.code')).toHaveText(/^\d{6}$/)
+  const fresh = await driver.locator('.code').innerText()
+  const friend = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  await friend.goto('/?room=' + fresh)
+  await expect(driver.getByLabel('Route code')).toHaveValue('DL44')
+  await expect(driver.getByText('Start road trip')).toBeEnabled()
+  await friend.close()
+  expect(errors).toEqual([])
 })

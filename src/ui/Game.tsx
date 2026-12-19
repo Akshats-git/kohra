@@ -1,4 +1,5 @@
 import { Trip, gateAt, stops, toLock, type Lane } from '../game/trip'
+import { goal, readChallenge } from '../game/routeChallenge'
 import { DailyRoute, LanePicker, TripBoard } from './Trip'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -111,6 +112,7 @@ export function Game() {
     return pin && /^[0-9]{6}$/.test(pin) ? pin : null
   })
   const [challenge, setChallenge] = useState('')
+  const [friend] = useState(() => readChallenge(location.search))
   const [modal, setModal] = useState<'host' | 'join' | null>(invite ? 'join' : null)
   const [scene, setScene] = useState<typeof import('../scene/highway')>()
   const guest = room.role === 'guide'
@@ -195,6 +197,11 @@ export function Game() {
     setModal(null)
     drive.current = new Drive()
     move('menu')
+  }
+  function host(route = '') {
+    setChallenge(route)
+    setModal('host')
+    room.open()
   }
   function selectLane(lane: Lane) {
     const d = drive.current
@@ -359,31 +366,25 @@ export function Game() {
             </div>
           </header>
           <div className="hero">
-            <DailyRoute
-              disabled={!scene}
-              host={(route) => {
-                setChallenge(route)
-                setModal('host')
-                room.open()
-              }}
-            />
+            {friend ? (
+              <button className="dailyRoute" disabled={!scene} onClick={() => host(friend.route)}>
+                <Users size={17} /> {goal(friend.target)} <b>{friend.route}</b>
+                <ArrowRight size={16} />
+              </button>
+            ) : (
+              <DailyRoute disabled={!scene} host={host} />
+            )}
             <h1>KOHRA</h1>
             <h3>One drives. One guides.</h3>
             <p>
-              Beat Delhi’s winter fog. Drive on a laptop while a friend calls the signs and fog
-              ahead by phone.
+              {friend
+                ? 'A friend challenged you to three legs in the fog. Host on a laptop and pair a phone.'
+                : 'Beat Delhi’s winter fog. Drive on a laptop while a friend calls the signs and fog ahead by phone.'}
             </p>
             <div className="choices">
-              <button
-                className="main"
-                disabled={!scene}
-                onClick={() => {
-                  setModal('host')
-                  room.open()
-                }}
-              >
+              <button className="main" disabled={!scene} onClick={() => host(friend?.route)}>
                 <Users size={19} />
-                Host a drive
+                {friend ? 'Host ' + friend.route : 'Host a drive'}
               </button>
               <button className="minor" onClick={() => setModal('join')}>
                 Join room
@@ -415,6 +416,7 @@ export function Game() {
           <Lobby
             join={modal === 'join'}
             challenge={challenge}
+            target={friend?.target}
             room={room}
             exit={exit}
             start={() => start()}
@@ -571,6 +573,7 @@ export function Game() {
           linked={room.ready}
           exit={exit}
           standing={room.standing}
+          friend={friend}
           advance={(repeat) => start(trip.next(d.sight!, repeat))}
         />
       )}

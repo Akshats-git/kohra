@@ -1,10 +1,17 @@
 import { dailyRoute, type Standing } from '../game/daily'
+import {
+  challengeUrl,
+  goal,
+  verdict as challengeVerdict,
+  type Challenge,
+} from '../game/routeChallenge'
 import { useEffect, useState } from 'react'
 import { tripCard } from './tripCard'
 import {
   ArrowLeftRight,
   Route,
   Shuffle,
+  Share2,
   ArrowRight,
   Check,
   CircleParking,
@@ -255,21 +262,48 @@ export function TripBoard({
   code,
   linked,
   standing,
+  friend,
 }: {
   trip: TripView
   event: Encounter
   exit: () => void
   advance?: (repeat?: boolean) => void
   standing: Standing | null
+  friend?: Challenge | null
   code: string
   linked: boolean
 }) {
   const [failed, setFailed] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [manualLink, setManualLink] = useState('')
   const last = t.leg === stops.length - 1
   const run = stopping(event)
   const total = score(t.history)
   const stamp = t.history[t.leg]
   const Award = last ? Trophy : Flag
+  const matched = friend && friend.route === t.route ? friend : null
+  async function share() {
+    if (!t.route) return
+    const url = challengeUrl(location.href, { route: t.route, target: total })
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Kohra · ' + t.route,
+          text: goal(total) + ' on our road to Delhi. Bring a friend and a phone.',
+          url,
+        })
+        return
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+    } catch {
+      setManualLink(url)
+    }
+  }
   return (
     <div className="shade tripShade">
       <section className="panel ticket" aria-label="Road trip score">
@@ -366,9 +400,11 @@ export function TripBoard({
           <div>
             <b>
               {last
-                ? t.best > 0 && total > t.best
-                  ? 'New room record!'
-                  : `Room best · ${Math.max(total, t.best)}/12`
+                ? matched
+                  ? challengeVerdict(matched.target, total)
+                  : t.best > 0 && total > t.best
+                    ? 'New room record!'
+                    : `Room best · ${Math.max(total, t.best)}/12`
                 : 'Swap seats'}
             </b>
             <p>
@@ -404,6 +440,12 @@ export function TripBoard({
           </div>
         )}
         <div className="ticketActions">
+          {last && t.route && (
+            <button className="textbutton" onClick={share} aria-label="Share route challenge">
+              {copied ? <Check size={16} /> : <Share2 size={16} />}
+              {copied ? 'Link copied' : 'Challenge'}
+            </button>
+          )}
           {last && (
             <button
               className="textbutton"
@@ -424,6 +466,15 @@ export function TripBoard({
             {advance ? 'Main menu' : 'Leave room'}
           </button>
         </div>
+        {manualLink && (
+          <input
+            className="challengeLink"
+            aria-label="Copy challenge link"
+            readOnly
+            value={manualLink}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        )}
         {failed && <div role="alert">Image export unavailable.</div>}
       </section>
     </div>

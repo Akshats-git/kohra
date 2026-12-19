@@ -649,3 +649,77 @@
     padding: 7px 9px;
   }
 }
+
+.waitingRoom {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #9fdacb;
+  margin-top: 10px;
+}
+.inviteLink button,
+.inviteLink a {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+}
+.inviteLink a {
+  min-width: 0;
+}
+.challengeLink {
+  width: 100%;
+  font: 12px var(--mono);
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+  color: #9de5d3;
+  background: #081019;
+}
+.ticketActions:has(> :nth-child(3)) {
+  gap: 6px;
+  justify-content: space-between;
+}
+@media (max-width: 440px) {
+  .ticketActions:has(> :nth-child(3)) .textbutton {
+    flex-direction: column;
+    gap: 5px;
+    min-height: 44px;
+    padding-inline: 1px;
+    font-size: clamp(11px, 3.45vw, 14px);
+    justify-content: end;
+    white-space: nowrap;
+  }
+}
+@media (max-height: 510px) and (min-width: 530px) {
+  .shade:has(.invite > svg) {
+    padding: 8px;
+  }
+  .panel.lobby:has(.invite > svg) {
+    width: min(100%, 570px);
+    padding: 12px 16px 16px;
+  }
+  .panel.lobby:has(.invite > svg) h2 {
+    font-size: 32px;
+    margin: -3px 0 7px;
+  }
+  .invite:has(> svg) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    align-items: center;
+  }
+  .invite > svg {
+    grid-row: 1 / 5;
+    margin: 0;
+  }
+  .invite > p,
+  .waitingRoom {
+    margin: 0;
+    font-size: 13px;
+  }
+  .invite .code {
+    font-size: 41px;
+  }
+}

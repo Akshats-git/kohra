@@ -1,4 +1,5 @@
 import { isRoute } from '../game/trip'
+import { goal } from '../game/routeChallenge'
 import { TripBoard, TripBrief, TripClue } from './Trip'
 import { useState, useEffect } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -48,12 +49,14 @@ export function Lobby({
   start,
   trip,
   challenge,
+  target,
   join,
 }: {
   room: Room
   exit: () => void
   start: () => void
   challenge: string
+  target?: number
   trip: (route?: string) => void
   join: boolean
 }) {
@@ -73,7 +76,7 @@ export function Lobby({
         <div className="between">
           <label>
             {challenge && roadTrip && route === challenge
-              ? 'Daily road trip · ' + challenge
+              ? (target === undefined ? 'Daily road trip' : goal(target)) + ' · ' + challenge
               : 'Co-op · ' + (join ? 'Navigator' : 'Driver')}
           </label>
           <button className="icon" aria-label="Close room" onClick={exit}>
@@ -132,7 +135,9 @@ export function Lobby({
                       {route && !isRoute(route)
                         ? 'Use two letters and two digits'
                         : challenge && route === challenge
-                          ? 'Daily standings · Resets at midnight IST'
+                          ? target === undefined
+                            ? 'Resets at midnight IST'
+                            : 'Friend challenge'
                           : 'Optional · Play a friend’s route'}
                     </small>
                   </label>
@@ -170,10 +175,17 @@ export function Lobby({
               {local
                 ? 'Open this address in a second browser and choose Join room.'
                 : cloudRoom
-                  ? 'Scan with any phone, on any network, or join with this code.'
+                  ? 'Scan on a phone or enter this code in Join room.'
                   : 'Scan on the same Wi-Fi or join using this code.'}
             </p>
-            {!local && <QRCodeSVG value={url.href} size={154} marginSize={3} />}
+            {!local && (
+              <QRCodeSVG
+                value={url.href}
+                title="Scan to join as navigator"
+                size={154}
+                marginSize={4}
+              />
+            )}
             <div className="code">{room.code}</div>
             {local ? (
               <p className="caption">
@@ -182,7 +194,7 @@ export function Lobby({
             ) : (
               <div className="inviteLink">
                 <a href={url.href} target="_blank" rel="noreferrer">
-                  {copyError ? url.href : url.host}
+                  {copyError || !navigator.clipboard ? url.href : 'Open invite'}
                 </a>
                 {navigator.clipboard && (
                   <button
@@ -201,9 +213,9 @@ export function Lobby({
                 )}
               </div>
             )}
-            <button className="main full" disabled>
-              Waiting for navigator… <Radio size={18} />
-            </button>
+            <div className="waitingRoom" role="status">
+              <Radio size={18} /> Waiting for navigator…
+            </div>
           </div>
         ) : room.pending ? (
           <p>Opening room…</p>
