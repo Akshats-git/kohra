@@ -4,6 +4,10 @@ One drives. One guides. On the way back to Delhi, visibility drops and a truck c
 
 ![Kohra's night highway and game menu](docs/night-drive.jpg)
 
+In our [two-player demo](docs/demo.md) the navigator calls **Slow down** at 70 km/h. The driver slows to about 50 km/h, sees the truck and brakes one second later. The car stops **7.1 m clear**. Keep that one-second delay at the original speed, and the car hits the truck at **47 km/h** in the simulation.
+
+![Two windshields show the same brake delay at two speeds alongside the navigator's replay controls](docs/split.jpg)
+
 ## Play
 
 You'll need Node.js 22.14 or newer and a WebGL 2 browser for the driver. Run `npm ci` once after cloning.
@@ -31,6 +35,8 @@ The navigator compares the visibility in the next fog bank with a simulated stop
 
 The first lane shows the recorded drive. The second starts at the displayed speed when the first warning reached the driver, if that speed changed and is within the slider range. Otherwise it starts 20 km/h faster after a stop or slower after a collision, within the slider limits. Drag **What if** to explore another speed. Pause or scrub the shared clock to see where each car started braking.
 
+Choose **Watch in 3D** on the driver’s screen to compare both windshields. The navigator can set a comparison on their phone and tap **Play on driver’s screen** to start it for the driver. Use the back arrow to return to the chart. In multiplayer, **Cedar** shows which room actions the relay approved this round.
+
 Both lanes use the same visibility, recorded brake delay and constant braking of 5 m/s². The model assumes a level road and constant speed during the delay. If you never braked, both cars coast by default. You can try a hypothetical one-second delay on the second car alone. Neither changing the comparison nor scrubbing the replay changes the recorded event sent for review.
 
 The exercise illustrates how much stopping distance changes with speed. This simplified model cannot determine a safe driving speed, test real reflexes or give road advice.
@@ -45,7 +51,7 @@ The exercise illustrates how much stopping distance changes with speed. This sim
 
 ## Rehearse the demo
 
-See the [two-screen walkthrough](docs/demo.md) for a short live demo. To make a silent side-by-side recording locally, install Playwright Chromium and FFmpeg with libx264, then run `npm run demo:record`. This writes `work/kohra-rehearsal.mp4` and uses the offline reviewer.
+Follow the [two-screen walkthrough](docs/demo.md) or read the [Winter Hacks project summary](docs/submission.md). To reproduce the captioned film, install Playwright Chromium and FFmpeg with libx264 and AAC, then run `npm run demo:record` followed by `npm run demo:cut`. The scripts create `work/kohra-demo.mp4` locally with an original instrumental score. They use the real room relay and local Cedar engine. No upload or cloud credentials are needed.
 
 ## Verification
 
@@ -57,6 +63,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The Playwright suite launches its own loopback preview on port 4488. It covers solo controls, a stop and retry, two-player pairing, occupied rooms, a navigator leaving and rejoining, collision replay, hypothetical braking, timeline controls, overlapping inputs, viewport rotation, sound controls and the local reviewer endpoint. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The Playwright suite launches its own loopback preview on port 4488. It covers solo controls, a stop and retry, two-player pairing, occupied rooms, a navigator leaving and rejoining, collision replay, hypothetical braking, the navigator starting a 3D replay, Cedar decisions, timeline controls, overlapping inputs, viewport rotation, sound controls and the local reviewer endpoint. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 [Build plan](docs/plan.md) · [AWS setup](docs/aws.md) · [Third-party licenses](public/THIRD_PARTY.txt)
