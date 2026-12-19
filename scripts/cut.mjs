@@ -1,0 +1,237 @@
+// Edit the local two-browser recording. Use its real UI, simulation timings and
+// Cedar dialog as the evidence throughout. No cloud or external media calls.
+import { chromium } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { score } from './score.mjs'
+
+const video = 'work/kohra-rehearsal.mp4'
+const dir = '.build/film'
+mkdirSync(dir, { recursive: true })
+const { fps, finished, sawTruck } = JSON.parse(readFileSync('work/timing.json', 'utf8'))
+const result = finished / fps
+const sight = sawTruck / fps
+const split = result + 6
+const src = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64')
+function font(name, path) {
+  const data = src('node_modules/@fontsource' + path + '.woff2', 'font/woff2')
+  return `@font-face{font-family:${name};src:url(${data})}`
+}
+const style = `
+${font('Title', '/barlow-condensed/files/barlow-condensed-latin-700-normal')}
+${font('Logo', '/barlow-condensed/files/barlow-condensed-latin-800-italic')}
+${font('Body', '-variable/manrope/files/manrope-latin-wght-normal')}
+${font('Mono', '/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal')}
+* {box-sizing:border-box}
+body{margin:0;color:#f3f3e9;background:radial-gradient(ellipse at 78% 36%,#1d3a48,#091622 58%,#030a11);font:500 28px Body}
+main{width:1600px;height:900px;overflow:hidden;position:relative;}
+header,footer{position:absolute;left:160px;right:160px;display:flex;justify-content:space-between;align-items:center;}
+header{top:0;height:68px}
+footer{bottom:0;height:112px;justify-content:center;font-size:32px;letter-spacing:-.6px;font-weight:660;gap:14px}
+.logo{display:flex;align-items:center;font:36px Logo;gap:12px}
+.logo img{width:36px}
+.tag{font:20px Mono;color:#ffc051;letter-spacing:2px;text-transform:uppercase}
+b{font-weight:750;color:#ffca68}
+.theatre{width:1284px;height:724px;position:absolute;left:158px;top:66px;border:2px solid #859aab55;box-shadow:0 12px 64px #0008}
+.rule{height:4px;width:80px;background:#ffc051;margin-bottom:36px}
+article{position:absolute;width:485px;left:106px;top:50%;transform:translateY(-50%)}
+h1{font:94px/.97 Title;letter-spacing:-1.7px;margin:26px 0 36px;text-transform:uppercase}
+p{line-height:1.46;color:#c2d4dc;margin:0;font-weight:560}
+.frame{position:absolute;right:94px;top:90px;width:912px;height:720px;box-shadow:0 24px 80px #02050988;outline:2px solid #65879966}
+.accent{color:#95e4d6}
+.proof img{position:absolute;right:118px;top:50%;transform:translateY(-50%);width:610px;border-radius:28px;box-shadow:0 26px 100px #0006}
+.proof article{width:615px}
+.proof h1{font-size:90px}
+.proof p{font-size:29px}
+.proof .tag{color:#95e4d6}
+.footnote{position:absolute;left:106px;bottom:42px;font:18px Mono;color:#a8bdc9}
+`
+const logo = src('public/mark.svg', 'image/svg+xml')
+const chapters = []
+function card(length, tag, title, text, visual, extra = '') {
+  const intro = `<article><div class="rule"></div><div class="tag">${tag}</div><h1>${title}</h1><p>${text}</p></article>`
+  chapters.push({
+    length,
+    html: intro + (typeof visual === 'number' ? '<div class="frame"></div>' : visual) + extra,
+    start: typeof visual === 'number' ? visual : undefined,
+    focus: true,
+  })
+}
+function play(start, end, tag, caption) {
+  chapters.push({
+    start,
+    length: end - start,
+    html: `
+    <header><div class="logo"><img src="${logo}">KOHRA</div><div class="tag">${tag}</div></header>
+    <div class="theatre"></div><footer><div>${caption}</div></footer>`,
+  })
+}
+card(
+  5,
+  'Kohra / NH 44 / Towards Delhi',
+  'One driver.<br>One second.<br><span class="accent">Two endings.</span>',
+  'Can a passenger change the outcome before anyone sees the truck?',
+  split + 0.18,
+)
+card(
+  6,
+  'A winter co-op game',
+  'The ride<br>home.',
+  'December. Two students head back to Delhi after exams. The driver has a laptop. The navigator joins by phone.',
+  `<img class="frame" src="${src('work/menu.jpg', 'image/jpeg')}">`,
+)
+const lead = 11
+play(
+  0,
+  4.8,
+  '01 / Two browsers, one room',
+  'The driver can see <b>120 m.</b> The phone warns of a drop to <b>40 m.</b>',
+)
+play(
+  4.8,
+  9.5,
+  '02 / The call',
+  'At 70 km/h, a one-second delay leaves a <b>17.3 m shortfall.</b> The passenger speaks up.',
+)
+play(
+  9.5,
+  14,
+  '03 / Before the bend',
+  'The driver slows to <b>50 km/h.</b> The phone now predicts room to stop.',
+)
+play(
+  14,
+  19,
+  '04 / The blind spot',
+  'The map shows the bend and the fog. <b>Neither player can see the truck.</b>',
+)
+play(19, sight, '05 / Dense fog', 'The driver holds speed. <b>Watch the centre of the lane.</b>')
+play(
+  sight,
+  result,
+  '06 / First sight',
+  'The clock starts at first sight. The driver taps the brake <b>one second later.</b>',
+)
+play(
+  result,
+  split,
+  '07 / The comparison',
+  'They stop <b>7.1 m clear.</b> What if they had kept going at <b>70 km/h?</b>',
+)
+play(
+  split,
+  split + 7,
+  '08 / Replay together',
+  'The navigator starts the 3D replay. <b>Same truck. Same brake delay.</b>',
+)
+play(
+  split + 7,
+  split + 11,
+  '09 / Inside the relay',
+  'The local server uses <b>Cedar from AWS</b> to check each player’s permissions.',
+)
+card(
+  8,
+  'AWS open source / Cedar',
+  'Who gets<br>control?',
+  'Cedar lets the navigator warn before the truck appears and start a replay after the drive. Only the driver can publish a result.',
+  `<img src="${src('work/cedar.png', 'image/png')}">`,
+)
+card(
+  6,
+  'Kohra / Winter Hacks',
+  'Same delay.<br><span class="accent">Two endings.</span>',
+  'After the call, the driver slowed to 50 km/h and stopped 7.1 m clear. At the original 70 km/h, the car hit the truck at 47 km/h.',
+  split + 0.6,
+  '<div class="footnote">Scripted browser playthrough · Simplified physics · No real-world speed advice</div>',
+)
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+try {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
+  for (const [i, chapter] of chapters.entries()) {
+    await page.setContent(
+      `<style>${style}</style><main class="${chapter.html.includes('data:image/png') ? 'proof' : ''}">${chapter.html}</main>`,
+    )
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: `${dir}/card${i}.png` })
+  }
+} finally {
+  await browser.close()
+}
+
+const ffmpeg = (args) =>
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
+    stdio: 'inherit',
+  })
+let total = 0
+for (const [i, { start, length, focus }] of chapters.entries()) {
+  const count = Math.round(length * fps)
+  const input = ['-loop', '1', '-framerate', String(fps), '-i', `${dir}/card${i}.png`]
+  if (start !== undefined) {
+    input.push(
+      '-ss',
+      String(start),
+      '-i',
+      video,
+      '-filter_complex',
+      focus ? '[1:v]crop=912:720:0:0[v];[0:v][v]overlay=594:90' : '[0:v][1:v]overlay=160:68',
+    )
+  }
+  ffmpeg([
+    ...input,
+    '-frames:v',
+    String(count),
+    '-pix_fmt',
+    'yuv420p',
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '16',
+    `${dir}/part${i}.mp4`,
+  ])
+  total += count
+}
+writeFileSync(dir + '/list.txt', chapters.map((_, i) => "file 'part" + i + ".mp4'").join('\n'))
+const rate = 44100
+writeFileSync(
+  dir + '/audio.raw',
+  score(total / fps, rate, {
+    warning: lead + 5,
+    sight: lead + sight,
+    stop: lead + result - 0.95,
+    impact: lead + split + 2.27,
+  }),
+)
+ffmpeg([
+  '-f',
+  'concat',
+  '-safe',
+  '0',
+  '-i',
+  dir + '/list.txt',
+  '-f',
+  'f32le',
+  '-ar',
+  String(rate),
+  '-ac',
+  '1',
+  '-i',
+  dir + '/audio.raw',
+  '-c:v',
+  'copy',
+  '-af',
+  'loudnorm=I=-17:TP=-2:LRA=8',
+  '-ar',
+  '48000',
+  '-c:a',
+  'aac',
+  '-b:a',
+  '160k',
+  '-movflags',
+  '+faststart',
+  'work/kohra-demo.mp4',
+])
+console.log('Saved work/kohra-demo.mp4')

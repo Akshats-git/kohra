@@ -3,7 +3,7 @@
 import { chromium, expect } from '@playwright/test'
 import { preview } from 'vite'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -31,7 +31,12 @@ try {
     await page.clock.install({ time: start })
     await page.clock.pauseAt(new Date(start.getTime() + 1000))
   }
+  await mkdir('work', { recursive: true })
   await driver.goto(base)
+  await expect(driver.getByText('Host a drive')).toBeEnabled()
+  await driver.evaluate(() => document.fonts.ready)
+  await driver.clock.fastForward(150)
+  await driver.screenshot({ path: 'work/menu.jpg', quality: 96 })
   await driver.getByText('Host a drive').click()
   const code = await driver.locator('.code').innerText()
   await guide.goto(base + '?room=' + code)
@@ -43,7 +48,7 @@ try {
   const ms = (i) => Math.round((i * 1000) / fps)
   let sawTruck = -1,
     finished = -1
-  for (let i = 0; i < fps * 45; i++) {
+  for (let i = 0; i < fps * 55; i++) {
     // A real Slow down call, a short pedal hold, then brake one simulation
     // second after the first visible truck frame. No game state is injected.
     if (i === 5 * fps) {
@@ -53,6 +58,24 @@ try {
     if (i === 5.5 * fps) await driver.keyboard.down('Space')
     if (i === 5.5 * fps + 27) await driver.keyboard.up('Space')
     if (sawTruck !== -1 && i === sawTruck + fps + 1) await driver.keyboard.press('Space')
+    if (finished !== -1) {
+      const offset = i - finished
+      if (offset === 6 * fps) {
+        await guide.getByText('Play on driver’s screen').tap()
+        await expect(driver.getByLabel('3D braking replay')).toBeVisible()
+        await expect(driver.locator('.filmTop')).toContainText('40 m fog · Same 1.00 s delay')
+      }
+      if (offset === 13 * fps) {
+        await driver.getByLabel('Back to debrief').click()
+        await driver.getByLabel('Cedar room activity').click()
+        const dialog = driver.getByRole('dialog')
+        for (const policy of ['early-warning', 'driver-telemetry', 'post-drive-comparison']) {
+          await expect(dialog).toContainText(policy)
+        }
+        await dialog.screenshot({ path: 'work/cedar.png' })
+      }
+      if (offset === 17 * fps) await driver.getByLabel('Close activity').click()
+    }
     await Promise.all(clients.map((p) => p.clock.fastForward(ms(i + 1) - ms(i))))
     if (sawTruck === -1 && (await driver.getByText('Brake now').isVisible())) sawTruck = i
     if (finished === -1 && (await driver.locator('.report').isVisible())) {
@@ -68,14 +91,15 @@ try {
       ),
     )
     if (i % (fps * 4) === 0) console.log('Recorded', i / fps, 'seconds')
-    if (finished !== -1 && i - finished >= fps * 7) break
+    if (finished !== -1 && i - finished >= fps * 18) break
   }
   for (const page of clients) {
-    await expect(page.locator('.outcome .good')).toBeVisible()
-    await expect(page.locator('.alt .bad')).toBeVisible()
+    // The cut quotes this run. Fail if simulation or input changes invalidate the captions.
+    await expect(page.locator('.outcome .good')).toContainText('7.1 m clear')
+    await expect(page.locator('.alt .bad')).toContainText('47 km/h')
     await expect(page.locator('.radioLog')).toContainText('70 → 50 km/h')
   }
-  await mkdir('work', { recursive: true })
+  await writeFile('work/timing.json', JSON.stringify({ fps, sawTruck, finished }))
   execFileSync(
     'ffmpeg',
     [
