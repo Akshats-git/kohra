@@ -63,7 +63,12 @@ try {
     await tick(3000)
     await advance(12)
     await steer()
-    await advance(51)
+    // The phone receives snapshots at 5 Hz. Advance the paused clocks until
+    // both screens have reached the second gate before starting the clip.
+    const secondGate = driver.locator('.lanePicker').filter({ hasText: 'Gate 2' })
+    for (let j = 0; j < 60 && !(await secondGate.isVisible()); j++) await advance(1)
+    await expect(secondGate).toBeVisible()
+    await advance(2)
     await expect(phone.locator('.clue .between')).toContainText('Gate 2')
     if (leg === 1) {
       await expect(phone.locator('.secretSign strong')).toContainText('Avoid')
