@@ -1,9 +1,8 @@
 import { Trip, gateAt, stops, toLock, type Lane } from '../game/trip'
-import { goal, readChallenge } from '../game/routeChallenge'
-import { DailyRoute, LanePicker, TripBoard } from './Trip'
+import { readChallenge } from '../game/routeChallenge'
+import { LanePicker, TripBoard } from './Trip'
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
   CloudFog,
@@ -12,19 +11,15 @@ import {
   Volume2,
   VolumeX,
   X,
-  CircleHelp,
-  ArrowUpRight,
   RotateCcw,
-  Users,
-  UserRound,
   Radio,
-  Cloud,
 } from 'lucide-react'
 import { Drive, fog, neutral, nextRoad, stopping, toKmh, type Controls } from '../game/drive'
 import type { SplitFrame } from '../game/comparison'
 import { Motor } from '../game/audio'
 import { Replay } from './Replay'
 import { BrakeGuide, Lobby, Navigator } from './Room'
+import { Menu } from './Menu'
 import { BuiltOnAws } from './Architecture'
 import { useRoom } from '../net/useRoom'
 import {
@@ -61,14 +56,6 @@ function read(d: Drive) {
     gap: d.remaining.toFixed(1),
   }
 }
-function Brand() {
-  return (
-    <div className="brand">
-      <img src="/mark.svg" width={34} height={32} alt="" /> Kohra
-    </div>
-  )
-}
-
 function Gauge({ speed }: { speed: number }) {
   return (
     <div className="speed">
@@ -107,7 +94,7 @@ export function Game() {
     motor.cue(770, 0.3)
     return true
   })
-  const [invite] = useState(() => {
+  const [invite, setInvite] = useState(() => {
     const pin = new URL(location.href).searchParams.get('room')
     return pin && /^[0-9]{6}$/.test(pin) ? pin : null
   })
@@ -193,11 +180,22 @@ export function Game() {
   }
   function exit() {
     room.leave()
+    setInvite(null)
     setChallenge('')
     setModal(null)
     drive.current = new Drive()
     move('menu')
   }
+  useEffect(() => {
+    if (guest || !(help || modal)) return
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat) return
+      if (help) setHelp(false)
+      else exit()
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [guest, help, modal])
   function host(route = '') {
     setChallenge(route)
     setModal('host')
@@ -310,7 +308,6 @@ export function Game() {
       if (e.code === 'Escape' && !e.repeat) {
         if (state.current === 'drive' || state.current === 'ready') suspend()
         else if (state.current === 'pause' && (!drive.current.trip || linked.current)) move('drive')
-        else setHelp(false)
       }
       if ((state.current === 'drive' || state.current === 'ready') && keys[e.code]) {
         e.preventDefault()
@@ -354,66 +351,24 @@ export function Game() {
       <canvas ref={canvas} className="world" aria-label="First person view of the highway" />
       <div className="vignette" />
       {phase === 'menu' && !guest && (
-        <div className="menu" inert={Boolean(modal || help || error || aws)}>
-          <header>
-            <Brand />
-            <div className="actions">
-              <button className="help" onClick={() => setHelp(true)}>
-                <CircleHelp size={17} />
-                How to play
-              </button>
-              {volume}
-            </div>
-          </header>
-          <div className="hero">
-            {friend ? (
-              <button className="dailyRoute" disabled={!scene} onClick={() => host(friend.route)}>
-                <Users size={17} /> {goal(friend.target)} <b>{friend.route}</b>
-                <ArrowRight size={16} />
-              </button>
-            ) : (
-              <DailyRoute disabled={!scene} host={host} />
-            )}
-            <h1>KOHRA</h1>
-            <h3>One drives. One guides.</h3>
-            <p>
-              {friend
-                ? 'A friend challenged you to three legs in the fog. Host on a laptop and pair a phone.'
-                : 'Beat Delhi’s winter fog. Drive on a laptop while a friend calls the signs and fog ahead by phone.'}
-            </p>
-            <div className="choices">
-              <button className="main" disabled={!scene} onClick={() => host(friend?.route)}>
-                <Users size={19} />
-                {friend ? 'Host ' + friend.route : 'Host a drive'}
-              </button>
-              <button className="minor" onClick={() => setModal('join')}>
-                Join room
-                <ArrowRight size={18} />
-              </button>
-              <button className="solo" disabled={!scene} onClick={() => start()}>
-                <UserRound size={17} />
-                Drive solo
-              </button>
-            </div>
-            <button className="footerLink awsLink" onClick={() => setAws(true)}>
-              <Cloud size={15} /> Built on AWS · See how
-            </button>
-          </div>
-          <footer>
-            <div>
-              <span className="route">NH 44</span> Towards Delhi <ArrowUpRight size={15} />
-            </div>
-            <div>
-              <CloudFog size={19} /> Patchy fog <span className="dot" /> Two fog banks
-            </div>
-          </footer>
-        </div>
+        <Menu
+          hidden={!!(modal || help || aws || error)}
+          ready={!!scene}
+          friend={friend}
+          volume={volume}
+          host={host}
+          join={() => setModal('join')}
+          solo={() => start()}
+          help={() => setHelp(true)}
+          about={() => setAws(true)}
+        />
       )}
       {guest ? (
         <Navigator room={room} exit={exit} />
       ) : (
         modal && (
           <Lobby
+            invite={invite}
             join={modal === 'join'}
             challenge={challenge}
             target={friend?.target}
@@ -429,7 +384,10 @@ export function Game() {
           <div className="glass" aria-hidden="true" />
           <div className="dashShell" aria-hidden="true" />
           <header>
-            <Brand />
+            <div className="sight">
+              <CloudFog size={21} />
+              {hud.visibility} m <span>visibility</span>
+            </div>
             <div className="actions">
               {volume}
               <button
@@ -442,13 +400,9 @@ export function Game() {
               </button>
             </div>
           </header>
-          <div className="sight">
-            <CloudFog size={20} />
-            {hud.visibility} m <span>visibility</span>
-          </div>
-          {room.code && (!trip || !room.ready) && (
+          {room.code && !room.error && (!trip || !room.ready) && (
             <span className="paired">
-              <Radio size={15} /> {room.ready ? 'Linked' : 'Rejoin'} · {room.code}
+              <Radio size={15} /> {room.ready ? 'Linked' : 'Rejoin · ' + room.code}
             </span>
           )}
           {phase === 'drive' &&
@@ -472,17 +426,14 @@ export function Game() {
               </b>
               <span>
                 {trip
-                  ? 'Listen for two signs · Tap or use A / D'
+                  ? 'Tap a sign or press A or D'
                   : drive.current.previous
-                    ? 'Same road · Same fog · Try a new approach'
+                    ? 'Try a different speed in the same fog'
                     : 'Brake when the truck appears.'}
               </span>
             </div>
-          ) : picking && trip ? (
-            <>
-              <LanePicker trip={trip} metres={hud.metres} select={selectLane} />
-              {hud.speed === 0 && <div className="stalled">Accelerate to continue</div>}
-            </>
+          ) : picking ? (
+            hud.speed === 0 && <div className="notice">Accelerate to continue</div>
           ) : (
             <div className="notice" role="status">
               {hud.done ? (
@@ -496,11 +447,11 @@ export function Game() {
               ) : hud.speed === 0 ? (
                 'Accelerate to continue'
               ) : trip ? (
-                'Watch for an obstacle · Be ready to brake'
+                'Brake at the obstacle'
               ) : hud.edge ? (
                 'Return to your lane'
               ) : hud.metres < fog.entry ? (
-                'Cruise on · Hold brake to slow'
+                'Hold brake to slow down'
               ) : hud.metres < fog.first ? (
                 'First fog bank'
               ) : hud.metres >= fog.update && hud.metres < fog.gap ? (
@@ -513,14 +464,22 @@ export function Game() {
             </div>
           )}
           <div className={'dashboard' + (hud.braking || held.brake ? ' slowing' : '')}>
-            <div className="wheel">
-              <button {...pedal('left')} aria-label="Steer left">
-                <ChevronLeft />
-              </button>
-              <button {...pedal('right')} aria-label="Steer right">
-                <ChevronRight />
-              </button>
-            </div>
+            {trip ? (
+              <div className="signs">
+                {phase === 'drive' && picking && (
+                  <LanePicker trip={trip} metres={hud.metres} select={selectLane} />
+                )}
+              </div>
+            ) : (
+              <div className="wheel">
+                <button {...pedal('left')} aria-label="Steer left">
+                  <ChevronLeft />
+                </button>
+                <button {...pedal('right')} aria-label="Steer right">
+                  <ChevronRight />
+                </button>
+              </div>
+            )}
             <Gauge speed={hud.done ? 0 : hud.speed} />
             <div className="feet">
               <button {...pedal('brake')}>
@@ -536,7 +495,7 @@ export function Game() {
       {phase === 'pause' && (
         <div className="shade">
           <section className="panel">
-            <label>{trip ? `Road trip · ${stops[trip.leg]}` : 'NH 44 · Towards Delhi'}</label>
+            <label>{trip ? `Road trip · ${stops[trip.leg]}` : 'Classic'}</label>
             <h2>Paused</h2>
             {trip && !room.ready && (
               <p>
@@ -595,15 +554,14 @@ export function Game() {
         <div className="shade">
           <section className="panel briefing" role="dialog" aria-label="How to play">
             <div className="between">
-              <label>Driver briefing</label>
-              <button className="icon" onClick={() => setHelp(false)} aria-label="Close">
+              <h2>How to play</h2>
+              <button className="icon" autoFocus onClick={() => setHelp(false)} aria-label="Close">
                 <X size={18} />
               </button>
             </div>
-            <h2>How to play</h2>
             <p>
-              Stop before the truck. Drive solo or host a room so a friend can warn you about the
-              fog ahead.
+              Stop before the truck. Drive solo or host on a laptop so a friend can join by phone,
+              warn you about fog and call out signs.
             </p>
             <BrakeGuide />
             <div className="lines">
@@ -620,15 +578,9 @@ export function Game() {
                 <span>W or ↑</span>
               </div>
             </div>
-            <p>
-              Use the keys or on-screen controls. After the drive, try the same road again and
-              compare both runs.
+            <p className="caption">
+              You can also use the on-screen controls. The simulation is for play only.
             </p>
-            <p className="caption">Simplified simulation · No real-world speed advice</p>
-            <button className="main full" onClick={() => setHelp(false)}>
-              Got it
-              <ArrowRight size={18} />
-            </button>
           </section>
         </div>
       )}

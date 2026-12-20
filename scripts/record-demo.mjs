@@ -40,7 +40,7 @@ try {
   await driver.goto(base)
   await expect(driver.getByText('Host a drive')).toBeEnabled()
   await driver.evaluate(() => document.fonts.ready)
-  await driver.clock.fastForward(150)
+  await driver.clock.fastForward(400)
   await driver.screenshot({ path: 'work/menu.jpg', quality: 96 })
   await driver.setViewportSize({ width: 1280, height: 860 })
   await driver.getByText('Built on AWS').click()

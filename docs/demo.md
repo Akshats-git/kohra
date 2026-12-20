@@ -26,13 +26,27 @@ Start `npm run play` on a trusted network. Host on a laptop and scan the QR with
 8. **Watch together.** Tap **Play on driver’s screen** on the phone to launch the 3D comparison. The driver can also tap **Watch in 3D**. To test a different entry speed with the latest brake delay, go back and select **What if**.
 9. **Inspect the relay.** Return to the results and open **Cedar**. Find the warning, result and comparison for the second drive. On the phone, tap **Try to publish the driver's result**. The relay asks the policy engine and records a **Deny**. On the deployed stack that engine is [Amazon Verified Permissions](aws.md). Locally it is the Cedar WebAssembly engine with the same policies.
 10. **Predict together.** Open **Stop or hit?** on both screens. Pick **Hit** on the phone. The driver sees that the navigator has chosen. Pick **Stop** on the laptop and watch the car approach the truck. Both screens now show both choices. The speed varies between runs, so either prediction can win. The reveal uses the delay shown in the question.
-11. **Show the stack.** On the menu, open **Built on AWS · See how** for the architecture. On a deployed stack the CloudWatch dashboard **Kohra** shows the round's sockets, relay invocations and DynamoDB writes.
+11. **Show the stack.** On the menu, open **Built on AWS** for the architecture. On a deployed stack the CloudWatch dashboard **Kohra** shows the round's sockets, relay invocations and DynamoDB writes.
 
 ![The navigator starts the windshield comparison on the driver's screen](split.jpg)
 
+## Run the tests
+
+Use Node.js 22.14 or newer. From the repository root, run the following commands.
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+npm run build
+npm run test:browser
+```
+
+The six browser tests use the production build and a local relay. Set `CHROMIUM_PATH` to use an installed Chromium instead. Optional [DynamoDB Local tests](../tests/dynamo.test.ts) use `KOHRA_DYNAMO_ENDPOINT`. See [AWS deployment checks](aws.md#deploy) to test a hosted game.
+
 ## Reproduce the 99-second film
 
-From the project root, install dependencies with `npm ci`. Install FFmpeg with libx264, AAC and the loudnorm filter. Run `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing Chromium executable.
+With the dependencies and Chromium installed, add FFmpeg with libx264, AAC and the loudnorm filter.
 
 ```sh
 npm run demo:record
@@ -51,7 +65,7 @@ npm run demo:trip
 npm run demo:cut -- --trip
 ```
 
-Two local browsers play the first leg and record highlights of the second on port 4495. Watch the phone call a closed lane, the driver choose the other sign and both devices reach 8/12. The 14-second clip lives at `work/kohra-trip.mp4`. The extended cut adds the trip and a sample postcard from a separate run on route DL44. It saves `work/kohra-road-trip.mp4` and `work/kohra-road-trip-cover.jpg`.
+Two local browsers play the first leg and record highlights of the second on port 4495. Watch the phone call a closed lane, the driver choose the other sign and both devices reach 8/12. The 14-second clip lives at `work/kohra-trip.mp4`. The extended cut shows the hosted architecture, then the trip and a sample postcard from another run on the same route, DL44. The gameplay recording uses the local relay. It saves `work/kohra-road-trip.mp4` and `work/kohra-road-trip-cover.jpg`.
 
 To reproduce the [postcard](postcard.png), choose **Road trip** in a linked room and enter **DL44**. Complete three legs and use **Save postcard**. The browser test can save the example to `work/kohra-DL44.png` with `KOHRA_STILLS=1 npm run test:browser -- tests/browser/trip.spec.ts` after a build.
 
@@ -59,11 +73,11 @@ To reproduce the [postcard](postcard.png), choose **Road trip** in a linked room
 
 ```sh
 export KOHRA_URL=$(node -p "require('./.build/outputs.json').SiteUrl")
-npm run demo:record          # two clients through CloudFront, API Gateway, Lambda and Verified Permissions
+npm run demo:record          # two clients through the deployed relay
 node scripts/aws-proof.mjs   # saves real AWS CLI answers to work/aws-proof.json
 npm run demo:cut
 ```
 
-With `KOHRA_URL` set, the cut adds the Verified Permissions refusal, a **Built on AWS** architecture card, a Bedrock debrief caption (when the model wrote a line) and a **Live on AWS** card listing the CLI answers.
+When Classic is recorded on AWS, the cut shows the hosted Cedar decision and architecture. A Bedrock caption appears if the model wrote a line. The **Live on AWS** card uses the saved CLI answers. The optional Road trip segment always uses the local relay.
 
 The scripts replace those local outputs. Git ignores `work/` and intermediate files in `.build/film/`. A local recording uses the local Cedar engine and offline reviewer, and makes no AWS calls. No footage is uploaded either way.

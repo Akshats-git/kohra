@@ -22,91 +22,59 @@
   color: #f5f4e9;
 }
 
-/* Keep signs above the vanishing point and calls below it. */
-.onTrip .sight {
-  top: calc(clamp(19px, 4vh, 42px) + 44px);
-  left: 4vw;
-  transform: none;
-  font-size: 11px;
-  padding: 0 11px;
-  height: 34px;
-}
-.onTrip .sight span {
-  display: none;
-}
-.onTrip .notice {
-  top: 10%;
-}
-.onTrip .call,
-.stalled {
-  top: 60%;
-  font-size: 22px;
-}
-.lanePicker,
-.laneResult,
-.stalled {
-  position: absolute;
-  top: clamp(14px, 3.7vh, 42px);
-  left: 50%;
-  transform: translateX(-50%);
-  border-radius: 16px;
-  box-shadow: 0 12px 25px #01070e44;
-}
-.lanePicker {
-  padding: 10px 13px 12px;
-  width: min(418px, calc(100vw - 288px));
-  background: #07151eed;
-  border: 1px solid #91adb54d;
-  overflow: hidden;
+/* Road trips use the steering area for sign choices. The pedals stay in place. */
+.signs {
+  width: min(100%, 380px);
+  padding-right: 32px;
 }
 .lanePicker .between,
 .clue .between,
 .secretSign span,
 .ticketCode,
-.tripTable > div:first-child,
-.stalled {
-  text-transform: uppercase;
-  font: 500 12px/1.4 var(--mono);
-  letter-spacing: 1px;
+.tripTable > div:first-child {
+  font: 600 14px/1.4 var(--head);
 }
 .lanePicker .between {
-  color: #f5d199;
-  margin: 0 2px 8px;
+  color: #ffdfaa;
+  text-shadow: 0 1px 4px #020507;
 }
 .lanePair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 .lanePair button {
-  border: 1px solid #83c0b8;
-  border-radius: 8px;
-  background: linear-gradient(#106459, #0c4846);
-  height: clamp(50px, 7.5vh, 72px);
-  font: 700 23px var(--head);
+  border: 1px solid #a6c9bb;
+  border-radius: 7px;
+  background: #0c5149;
+  height: clamp(58px, 8vh, 78px);
+  font-size: clamp(16px, 1.45vw, 21px);
   gap: 8px;
-  position: relative;
 }
 .lanePair button[aria-pressed='true'] {
   border-color: var(--amber);
-  background: linear-gradient(#ffd981, #ffb840);
+  background: var(--amber);
   color: #152331;
 }
-.lanePair kbd {
-  font: 500 14px var(--mono);
-  padding: 2px 6px;
-  border-radius: 5px;
-  border: 1px solid currentColor;
+.lanePair kbd,
+.selectedSign {
+  width: 23px;
+  height: 23px;
+  border-radius: 4px;
+  border: 1px solid #ffffff73;
+  font: 500 14px/21px var(--mono);
+}
+.selectedSign {
+  border: none;
 }
 .lanePair .routeIcon {
-  width: 29px;
-  height: 29px;
+  width: 26px;
+  height: 26px;
 }
 .lockMeter {
-  position: absolute;
-  bottom: 0;
-  inset-inline: 0;
-  height: 4px;
+  margin: 8px 0 10px;
+  height: 3px;
+  background: #cee4ef44;
 }
 .lockMeter span {
   display: block;
@@ -114,24 +82,128 @@
   background: var(--amber);
 }
 .laneResult {
-  padding: 10px 16px;
+  min-height: 58px;
+  padding: 10px;
+  border-radius: 7px;
   display: flex;
+  justify-content: center;
   align-items: center;
-  gap: 9px;
-  font: 700 23px var(--head);
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 650;
   background: #6a2924;
   color: #ffd7b0;
-  white-space: nowrap;
 }
 .laneResult.win {
   background: #124d46;
   color: #a0ffdc;
 }
-.stalled {
-  top: 52%;
-  padding: 8px 12px;
-  white-space: nowrap;
-  background: #0c1b28;
+@media (max-width: 1060px), (pointer: coarse) {
+  .lanePair kbd {
+    display: none;
+  }
+  .selectedSign {
+    width: 16px;
+  }
+  .lanePair button {
+    gap: 5px;
+  }
+}
+@media (max-width: 920px) {
+  .lanePair .routeIcon {
+    width: 21px;
+  }
+  .signs {
+    padding-right: 24px;
+  }
+}
+@media (max-width: 760px) {
+  .onTrip .dashboard {
+    grid-template-columns: auto 1fr;
+    gap: 14px;
+  }
+  .onTrip .speed {
+    grid-area: auto;
+    width: 115px;
+    padding-top: 22px;
+  }
+  .onTrip .speed span {
+    font-size: 42px;
+  }
+  .onTrip .speed:before {
+    width: 130%;
+    left: -15%;
+  }
+  .signs {
+    grid-column: 1/-1;
+    padding: 0;
+    width: min(100%, 460px);
+    justify-self: center;
+  }
+  .lanePicker,
+  .laneResult {
+    background-color: #07141ef5;
+    padding: 10px;
+    border-radius: 10px;
+  }
+  .lanePair button {
+    height: 52px;
+  }
+  .onTrip .call {
+    top: 16%;
+  }
+  .onTrip .call + .notice {
+    top: calc(16% + 50px);
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .onTrip .dashboard {
+    grid-template-columns: minmax(0, 1fr) auto 1fr;
+    gap: 10px;
+  }
+  .signs {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .lanePicker {
+    padding: 0;
+    background: none;
+  }
+  .lanePicker .between {
+    font-size: 12px;
+  }
+  .lanePair {
+    gap: 5px;
+  }
+  .lanePair button {
+    padding: 0;
+    font-size: 14px;
+    height: 55px;
+  }
+  .lanePair .routeIcon {
+    width: 17px;
+  }
+  .lockMeter {
+    margin: 4px 0 6px;
+  }
+  .onTrip .call {
+    top: 18%;
+  }
+  .onTrip .call + .notice {
+    top: calc(18% + 46px);
+  }
+}
+@media (max-width: 630px) and (orientation: landscape) {
+  .lanePair button {
+    flex-direction: column;
+    gap: 0;
+  }
+  .lanePair button[aria-pressed='true'] .routeIcon {
+    display: none;
+  }
+  .laneResult {
+    font-size: 14px;
+  }
 }
 .clue {
   --accent: #8ce6d3;
@@ -162,9 +234,9 @@
 .secretSign strong,
 .passedSign strong {
   display: block;
-  font: 700 clamp(32px, 10vw, 48px)/1.08 var(--head);
+  font: 700 clamp(23px, 7.6vw, 34px)/1.12 var(--head);
+  letter-spacing: -0.035em;
   color: #faf6e8;
-  text-transform: uppercase;
 }
 .secretSign span {
   display: block;
@@ -201,9 +273,7 @@
 }
 .ticket.panel {
   width: min(100%, 480px);
-  background:
-    radial-gradient(at 105% 0, #2b4553, transparent 46%),
-    linear-gradient(155deg, #172e39, #0b161f 80%);
+
   padding: clamp(17px, 3.6vh, 30px);
 }
 .ticket label {
@@ -220,10 +290,10 @@
 }
 .tripTitle h2 {
   margin: 0;
-  font-size: clamp(35px, min(9.8vw, 7dvh), 54px);
+  font-size: clamp(24px, min(7.4vw, 5dvh), 35px);
 }
 .tripTitle strong {
-  font: 700 48px/1 var(--head);
+  font: 700 48px/1 var(--display);
   color: var(--amber);
   white-space: nowrap;
 }
@@ -261,7 +331,7 @@
   color: #99aebc;
 }
 .tripTable > div:first-child {
-  font-size: 11px;
+  font-size: 13px;
   min-height: 30px;
 }
 .tripTable > div + div {
@@ -274,9 +344,7 @@
   text-align: right;
 }
 .tripTable b {
-  font:
-    700 16px 'Manrope Variable',
-    sans-serif;
+  font: 650 15px var(--head);
   color: inherit;
 }
 .tripTable .stamped {
@@ -294,6 +362,7 @@
   color: #ff9374;
 }
 .swap {
+  font-size: 14px;
   display: flex;
   gap: 15px;
   align-items: center;
@@ -303,11 +372,6 @@
   color: #8ce6d3;
   flex: none;
 }
-.swap p {
-  margin: 3px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
-}
 .ticket .caption {
   margin-top: 14px;
   text-align: center;
@@ -315,81 +379,10 @@
 .ticket .textbutton {
   margin-top: 9px;
 }
-@media (max-width: 740px) {
-  .onTrip .brand {
-    font-size: 0;
-  }
-  .onTrip .actions {
-    flex-direction: column-reverse;
-  }
-  .onTrip .sight {
-    left: 10px;
-    padding: 0 5px;
-    font-size: 10px;
-    top: 75px;
-  }
-  .onTrip .sight svg {
-    display: none;
-  }
-  .lanePicker {
-    width: calc(100vw - 132px);
-    padding: 8px;
-  }
-  .lanePair {
-    gap: 5px;
-  }
-  .lanePair kbd {
-    display: none;
-  }
-  .lanePair button {
-    font-size: 20px;
-    gap: 6px;
-  }
-  .lanePair .routeIcon {
-    width: 23px;
-    height: 23px;
-  }
-  .lanePicker .between {
-    font-size: 10px;
-    letter-spacing: 0.25px;
-  }
-  .onTrip .notice {
-    top: 24%;
-    max-width: 83vw;
-  }
-  .laneResult {
-    font-size: 19px;
-  }
-}
-@media (max-width: 520px) and (orientation: portrait) {
-  .onTrip .brand {
-    font-size: 22px;
-  }
-  .onTrip .actions {
-    flex-direction: row;
-  }
-  .onTrip .sight {
-    top: 23px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 11px;
-    padding: 0 11px;
-  }
-  .lanePicker,
-  .laneResult {
-    top: 71px;
-    width: calc(100vw - 32px);
-    justify-content: center;
-  }
-  .lanePicker .between {
-    font-size: 11px;
-  }
-  .onTrip .call {
-    top: 51%;
-  }
+@media (max-width: 520px) {
   .ticket label,
   .ticketCode {
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: 0.2px;
   }
   .tripStop {
@@ -400,7 +393,7 @@
     font-size: 39px;
   }
   .tripTable > div:first-child {
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: 0;
   }
 }
@@ -437,22 +430,6 @@
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  .lanePicker {
-    top: 8px;
-    padding: 6px;
-  }
-  .lanePair button {
-    height: 39px;
-  }
-  .lanePicker .between {
-    font-size: 10px;
-    margin-bottom: 5px;
-  }
-  .onTrip .call {
-    top: 54%;
-    font-size: 17px;
-    padding: 4px 13px;
-  }
   .tripPhone .guidance {
     grid-template-columns: 1fr 1fr;
     width: min(760px, 100%);
@@ -474,7 +451,10 @@
     grid-column: 2;
   }
   .secretSign strong {
-    font-size: 32px;
+    font-size: 24px;
+  }
+  .secretSign .routeIcon {
+    width: 48px;
   }
 }
 .postcardCode {
@@ -497,15 +477,13 @@
   letter-spacing: 2px;
 }
 .postcardCode label {
-  font-size: 11px;
+  font-size: 13px;
 }
 .postcardCode small {
   display: block;
   color: #bad1dc;
   letter-spacing: 0;
-  font:
-    500 13px/1.6 'Manrope Variable',
-    sans-serif;
+  font: 500 13px/1.6 var(--head);
   text-transform: none;
 }
 .ticketActions {
@@ -537,8 +515,8 @@
   .lobby:has(.tripBrief) {
     padding-block: 12px;
   }
-  .lobby:has(.tripBrief) h2 {
-    margin-block: 2px 9px;
+  .lobby:has(.tripBrief) > .between {
+    margin-bottom: 8px;
   }
   .tripBrief p {
     font-size: 13px;
@@ -548,31 +526,6 @@
   }
 }
 
-.dailyRoute {
-  font: 500 12px/1.3 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  border: 1px solid #92dfc65c;
-  color: #aaefd9;
-  background: linear-gradient(110deg, #123631e3, #0e2227bd);
-  padding: 8px 13px;
-  border-radius: 9px;
-  margin: 0 0 10px;
-}
-.dailyRoute b {
-  padding: 3px 6px;
-  border-radius: 4px;
-  background: #86ebcc22;
-  color: #c9fff3;
-  font-weight: 500;
-}
-.dailyRoute:hover {
-  border-color: #a6e8db;
-  background: #144239;
-}
-.dailyRoute:hover svg:last-child {
-  transform: translateX(2px);
-}
 .routePlace {
   margin: 12px 0 0;
   display: flex;
@@ -587,7 +540,7 @@
 }
 .routePlace span {
   display: block;
-  font: 500 11px var(--mono);
+  font: 500 13px var(--head);
   color: #c0d5d9;
   margin-top: 3px;
 }
@@ -603,44 +556,7 @@
 .tripNext .minor {
   padding-inline: 17px;
 }
-.inviteLink {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.inviteLink button {
-  font-size: 13px;
-  color: #9be6d5;
-  padding: 6px;
-}
-@media (max-width: 660px) {
-  .dailyRoute {
-    font-size: 10px;
-    gap: 8px;
-    padding: 6px 10px;
-    margin: 0 0 5px;
-  }
-}
-@media (max-height: 550px) and (orientation: landscape) {
-  .dailyRoute {
-    padding: 4px 10px;
-    font-size: 10px;
-    margin-bottom: 0;
-  }
-}
-@media (max-height: 360px) and (orientation: landscape) {
-  .dailyRoute {
-    position: absolute;
-    right: 20px;
-    top: 70px;
-  }
-}
 @media (max-height: 630px) {
-  .ticket:has(.routePlace) .swap p {
-    display: none;
-  }
   .tripNext .minor {
     height: 45px;
   }
@@ -650,24 +566,6 @@
   }
 }
 
-.waitingRoom {
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  color: #9fdacb;
-  margin-top: 10px;
-}
-.inviteLink button,
-.inviteLink a {
-  min-height: 42px;
-  display: inline-flex;
-  align-items: center;
-}
-.inviteLink a {
-  min-width: 0;
-}
 .challengeLink {
   width: 100%;
   font: 12px var(--mono);
@@ -690,36 +588,5 @@
     font-size: clamp(11px, 3.45vw, 14px);
     justify-content: end;
     white-space: nowrap;
-  }
-}
-@media (max-height: 510px) and (min-width: 530px) {
-  .shade:has(.invite > svg) {
-    padding: 8px;
-  }
-  .panel.lobby:has(.invite > svg) {
-    width: min(100%, 570px);
-    padding: 12px 16px 16px;
-  }
-  .panel.lobby:has(.invite > svg) h2 {
-    font-size: 32px;
-    margin: -3px 0 7px;
-  }
-  .invite:has(> svg) {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    column-gap: 14px;
-    align-items: center;
-  }
-  .invite > svg {
-    grid-row: 1 / 5;
-    margin: 0;
-  }
-  .invite > p,
-  .waitingRoom {
-    margin: 0;
-    font-size: 13px;
-  }
-  .invite .code {
-    font-size: 41px;
   }
 }

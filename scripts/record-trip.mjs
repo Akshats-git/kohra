@@ -32,6 +32,7 @@ try {
   await driver.getByText('Host a drive').click()
   await phone.goto(base + '?room=' + (await driver.locator('.code').innerText()))
   await driver.getByRole('button', { name: /Road trip/ }).click()
+  await driver.getByLabel('Route code').fill('DL44')
   await driver.getByText('Start road trip').click()
   const tick = (ms) => Promise.all(pages.map((p) => p.clock.fastForward(ms)))
   async function advance(count) {

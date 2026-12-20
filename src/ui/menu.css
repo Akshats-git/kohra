@@ -1,0 +1,207 @@
+.menu:not([hidden]) {
+  --gutter: max(env(safe-area-inset-left), clamp(32px, 7.5vw, 160px));
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  overflow-y: auto;
+  padding-left: var(--gutter);
+  background:
+    linear-gradient(90deg, #030b12e8, #040c1699 33%, transparent 64%),
+    linear-gradient(0deg, #06101ac2, transparent 26%, transparent 72%, #050e174f);
+}
+.menu .actions,
+.awsLink {
+  position: absolute;
+  right: max(4vw, 20px, env(safe-area-inset-right));
+}
+.menu .actions {
+  top: max(4vh, 12px, env(safe-area-inset-top));
+  gap: 16px;
+}
+.menu .help,
+.awsLink {
+  min-height: 44px;
+  gap: 8px;
+  font-weight: 550;
+  font-size: 15px;
+  padding: 0;
+}
+.awsLink {
+  bottom: max(2.5vh, 6px, env(safe-area-inset-bottom));
+  font-size: 13px;
+  color: #b5c1ca;
+  gap: 4px;
+}
+.menu .help:hover,
+.awsLink:hover {
+  color: var(--amber);
+}
+.hero {
+  width: clamp(276px, min(28vw, 51vh), 500px);
+}
+.hero h1 {
+  margin: 0;
+}
+.hero img {
+  height: auto;
+  width: 100%;
+  display: block;
+}
+.hero p {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  font-weight: 650;
+  color: #ffca70;
+  letter-spacing: 0.17em;
+  font-size: clamp(12px, min(1.06vw, 1.95vh), 18px);
+  text-transform: uppercase;
+  margin-top: clamp(14px, 2.2vh, 26px);
+  white-space: nowrap;
+}
+.hero p::before,
+.hero p::after {
+  content: '';
+  height: 1px;
+  background: currentColor;
+  opacity: 0.65;
+  flex: 1;
+}
+.choices {
+  display: grid;
+  margin-top: clamp(30px, 6vh, 80px);
+}
+.choices button {
+  border-radius: 6px;
+  border: 1px solid transparent;
+  height: clamp(50px, 7.7vh, 80px);
+  font-size: clamp(17px, 1.35vw, 22px);
+  letter-spacing: -0.02em;
+  font-weight: 560;
+  gap: 16px;
+  padding-inline: 6%;
+  justify-content: start;
+}
+.choices svg {
+  width: 1.18em;
+  height: 1.18em;
+  stroke-width: 1.8;
+}
+.choices button > svg:first-child {
+  opacity: 0.82;
+}
+.choices .lucide-arrow-right {
+  margin-left: auto;
+  opacity: 0;
+}
+.choices button + button {
+  border-top-color: var(--line);
+}
+.choices button:focus-visible,
+.choices:not(:has(:focus-visible)) button:first-child {
+  color: #161912;
+  background: var(--amber);
+  font-weight: 720;
+  border-color: transparent;
+}
+.choices button:focus-visible + button,
+.choices:not(:has(:focus-visible)) button:first-child + button {
+  border-top-color: transparent;
+}
+.choices button:focus-visible svg,
+.choices:not(:has(:focus-visible)) button:first-child svg {
+  opacity: 1;
+}
+.choices button:focus-visible {
+  outline: 2px solid #ffe3ad;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .choices button:enabled:hover:not(:first-child):not(:focus-visible) {
+    background: #d7e8f21c;
+  }
+  .choices button:enabled:hover .lucide-arrow-right {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .choices .lucide-arrow-right {
+    transition:
+      opacity 0.16s,
+      transform 0.16s;
+  }
+  .menu:not([hidden]) .hero {
+    animation: arrive 0.32s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(9px);
+    }
+  }
+}
+.dailyRoute:focus-visible b {
+  color: inherit;
+}
+.dailyRoute b {
+  margin-left: auto;
+  font: 500 0.76em var(--mono);
+  color: #ffca70;
+  letter-spacing: 0.08em;
+}
+@media (max-aspect-ratio: 1.06) {
+  .menu:not([hidden]) {
+    padding: 0 0 max(9vh, 54px, calc(44px + env(safe-area-inset-bottom)));
+    align-items: end;
+    justify-items: center;
+    background: linear-gradient(
+      #06111b75,
+      transparent 18%,
+      transparent 31%,
+      #030b12de 57%,
+      #030b12 94%
+    );
+  }
+  .hero {
+    width: min(83vw, 42vh, 460px);
+  }
+  .hero p {
+    font-size: clamp(10px, 1.6vh, 16px);
+    margin-top: 1.6vh;
+  }
+  .choices {
+    margin-top: 4vh;
+  }
+  .choices button {
+    height: clamp(46px, 6.8vh, 72px);
+  }
+  .awsLink {
+    right: auto;
+    font-size: 12px;
+    bottom: max(1vh, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+  .menu .actions {
+    top: max(8px, env(safe-area-inset-top));
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .hero {
+    width: clamp(215px, 32vw, 265px);
+  }
+  .hero p {
+    margin-top: 9px;
+    font-size: 10px;
+  }
+  .choices {
+    margin-top: 5vh;
+  }
+  .choices button {
+    height: clamp(41px, 12vh, 51px);
+    font-size: 15px;
+    gap: 10px;
+  }
+}

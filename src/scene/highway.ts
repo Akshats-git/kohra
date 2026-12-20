@@ -451,7 +451,9 @@ export function highway(canvas: HTMLCanvasElement) {
     const m = home ? 0 : gap === undefined ? d.metres : road.truck - gap
     const range = home ? 69 : d.visibility
     const x = centre(road, m) + (home ? -1.2 : lateral)
-    const truckZ = home ? (wide ? 12 : 16) : road.truck
+    // Keep the truck and destination sign together beside the menu on narrow laptops.
+    const framing = wide ? Math.min(1, aspect / 1.78) : 1
+    const truckZ = home ? (wide ? 12 / framing : 16) : road.truck
     const wave = Math.sin(time * 5.8) > 0.05 ? 1 : 0.16
     const canSee = home || !!d.sight
     const hazard = d.trip?.hazard ?? 'Truck'
@@ -465,7 +467,7 @@ export function highway(canvas: HTMLCanvasElement) {
       const obstacle = bus.visible ? bus : works.visible ? works : truck
       obstacle.position.set(centre(road, truckZ) + lane, 0, -truckZ)
     }
-    const signZ = home ? (wide ? 19 : 25) : 72
+    const signZ = home ? (wide ? 19 / framing : 26) : 72
     signGroup.position.set(centre(road, signZ) + 5.65, 0, -signZ)
     signGroup.rotation.y = -0.16
     for (const l of lamps) {
@@ -483,7 +485,11 @@ export function highway(canvas: HTMLCanvasElement) {
     fog.density = 1.22 / range
     const height = home ? 1.19 : (motion?.height ?? 1.42)
     camera.position.set(x, height, -m + (home ? 0 : 0.92))
-    const look = home ? (wide ? -0.22 : 0.07) : heading(road, m) + (motion?.steer ?? 0)
+    const look = home
+      ? wide
+        ? -0.22 * framing
+        : Math.max(0.07, 0.35 - aspect * 0.54)
+      : heading(road, m) + (motion?.steer ?? 0)
     uniforms.yaw.value = home ? 0 : look
     camera.fov = gap !== undefined ? 60 : home ? (wide ? 53 : 62) : wide ? 61 : 77
     camera.updateProjectionMatrix()
@@ -492,9 +498,7 @@ export function highway(canvas: HTMLCanvasElement) {
       home
         ? wide
           ? 0.014
-          : canvas.clientHeight < 665
-            ? -0.22
-            : -0.17
+          : -0.2 - Math.max(0, Math.min(0.08, (700 - canvas.clientHeight) / 1550))
         : -0.068 + (motion?.pitch ?? 0),
       -Math.atan(look),
       motion?.roll ?? 0,

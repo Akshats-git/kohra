@@ -13,8 +13,7 @@ const dir = '.build/film'
 mkdirSync(dir, { recursive: true })
 const { fps, lobby, firstSight, crash, retry, finished, sawTruck, cloud, line, predictions } =
   JSON.parse(readFileSync('work/timing.json', 'utf8'))
-// A recording of the deployed stack gets the AWS chapters and, when present,
-// the real CLI answers saved by scripts/aws-proof.mjs.
+// Only use CLI evidence alongside an actual recording of the deployed stack.
 const proof =
   cloud && existsSync('work/aws-proof.json')
     ? JSON.parse(readFileSync('work/aws-proof.json', 'utf8'))
@@ -34,7 +33,7 @@ function font(name, path) {
 const style = `
 ${font('Title', '/barlow-condensed/files/barlow-condensed-latin-700-normal')}
 ${font('Logo', '/barlow-condensed/files/barlow-condensed-latin-800-italic')}
-${font('Body', '-variable/manrope/files/manrope-latin-wght-normal')}
+${font('Body', '-variable/dm-sans/files/dm-sans-latin-wght-normal')}
 ${font('Mono', '/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal')}
 * {box-sizing:border-box}
 body{margin:0;color:#f3f3e9;background:radial-gradient(ellipse at 78% 36%,#1d3a48,#091622 58%,#030a11);font:500 28px Body}
@@ -196,19 +195,19 @@ play(
 )
 card(
   8,
-  cloud ? 'Amazon Verified Permissions / Cedar' : 'AWS open source / Cedar',
+  cloud ? 'AWS / Cedar policies' : 'AWS open source / Cedar',
   'Who gets<br>control?',
   cloud
-    ? 'The navigator may warn before the truck appears and start a replay after the drive. When the phone tried to publish the driver’s result, the policy store refused.'
+    ? 'The navigator may warn before the truck appears and start a replay after the drive. Cedar refused the phone’s attempt to publish the driver’s result.'
     : 'The phone could warn and start a replay. When it tried to publish the driver’s result, Cedar denied the request on the local server.',
   `<img src="${src('work/cedar.png', 'image/png')}">`,
 )
-if (cloud) {
+if (cloud || trip) {
   card(
     8,
-    'Built on AWS / ap-south-1',
+    'Hosted game / AWS Mumbai',
     'One stack.<br><span class="accent">Every room.</span>',
-    'CloudFront and S3 serve the game. API Gateway WebSockets, Lambda and DynamoDB run each room. One CloudFormation template creates all of it.',
+    'API Gateway connects both screens. Lambda checks the same Cedar rules. DynamoDB keeps each seat with one player and records daily scores.',
     `<img class="diagram" src="${src('work/architecture.png', 'image/png')}">`,
   )
 }

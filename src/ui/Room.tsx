@@ -1,11 +1,13 @@
 import { isRoute } from '../game/trip'
 import { goal } from '../game/routeChallenge'
 import { TripBoard, TripBrief, TripClue } from './Trip'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowRight,
   ArrowLeft,
+  ArrowUpRight,
+  Copy,
   X,
   Radio,
   Check,
@@ -36,9 +38,134 @@ export function BrakeGuide() {
         <Truck />
         <div>
           <b>When the truck appears</b>
-          <p>Tap the brake once to commit to a full stop.</p>
+          <p>Tap the brake once for a full stop.</p>
         </div>
       </div>
+    </div>
+  )
+}
+
+function JoinForm({ room, invite }: { room: Room; invite: string | null }) {
+  const [pin, setPin] = useState(invite ?? '')
+  const [submitted, setSubmitted] = useState(pin)
+  const input = useRef<HTMLInputElement>(null)
+  const error = submitted === pin && room.error
+
+  useEffect(() => {
+    if (!room.error) return
+    input.current?.focus()
+    input.current?.select()
+  }, [room.error])
+
+  // Scanning a QR starts the connection in Game. Keep the keyboard closed until a code is needed.
+  if (invite && !room.error) return <p role="status">Connecting to room {submitted}…</p>
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (pin.length !== 6 || room.pending) return
+        setSubmitted(pin)
+        room.open(pin)
+      }}
+    >
+      <p id="pinHint">Enter the six digits on the driver’s screen.</p>
+      <input
+        ref={input}
+        className="pin"
+        aria-label="Room code"
+        aria-describedby={error ? 'pinError' : 'pinHint'}
+        aria-invalid={!!error}
+        autoFocus
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="––––––"
+        pattern="[0-9]{6}"
+        required
+        readOnly={room.pending}
+        value={pin}
+        onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+      />
+      {error && (
+        <p id="pinError" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="main full" disabled={pin.length !== 6 || room.pending}>
+        {room.pending ? 'Connecting…' : 'Join room'} <ArrowRight size={18} />
+      </button>
+    </form>
+  )
+}
+
+function Invitation({ room }: { room: Room }) {
+  const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 2400)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const url = new URL(location.pathname, location.origin)
+  if (room.address && ['localhost', '127.0.0.1'].includes(url.hostname)) url.hostname = room.address
+  url.searchParams.set('room', room.code)
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(local ? room.code : url.href)
+      setCopied(true)
+    } catch {
+      setCopyError(true)
+    }
+  }
+
+  return (
+    <div className="invite">
+      {!local && (
+        <QRCodeSVG value={url.href} title="Scan to join as navigator" size={164} marginSize={4} />
+      )}
+      <div className="inviteDetails">
+        <p>
+          {local
+            ? 'Enter this code in “Join room” in a second tab.'
+            : cloudRoom
+              ? 'Scan with a phone or use this code in “Join room”.'
+              : 'Scan on the same Wi-Fi or use this code in “Join room”.'}
+        </p>
+        <div className="code">{room.code}</div>
+        <div className="inviteLink">
+          <a href={url.href} target="_blank" rel="noreferrer">
+            {local ? 'Open navigator' : 'Open invite'} <ArrowUpRight size={16} />
+          </a>
+          {navigator.clipboard && !copyError && (
+            <button onClick={copy} aria-live="polite">
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? 'Copied' : local ? 'Copy code' : 'Copy link'}
+            </button>
+          )}
+        </div>
+        {!local && (copyError || !navigator.clipboard) && (
+          <input
+            className="challengeLink"
+            readOnly
+            aria-label="Invite link"
+            value={url.href}
+            onFocus={(e) => e.target.select()}
+          />
+        )}
+      </div>
+      <div className="waitingRoom" role="status">
+        <Radio size={18} /> Waiting for navigator…
+      </div>
+      {local && (
+        <details>
+          <summary>Playing on a phone?</summary>
+          <p>
+            Run <code>npm run play</code> and open the network address on the driver’s computer.
+          </p>
+        </details>
+      )}
     </div>
   )
 }
@@ -50,6 +177,7 @@ export function Lobby({
   trip,
   challenge,
   target,
+  invite,
   join,
 }: {
   room: Room
@@ -58,65 +186,37 @@ export function Lobby({
   challenge: string
   target?: number
   trip: (route?: string) => void
+  invite: string | null
   join: boolean
 }) {
   const [route, setRoute] = useState(challenge)
-  const [copied, setCopied] = useState(false)
-  const [copyError, setCopyError] = useState(false)
   const [roadTrip, setTrip] = useState(!!challenge)
-  const [pin, setPin] = useState('')
-  const url = new URL(location.href)
-  if (room.address && ['localhost', '127.0.0.1'].includes(url.hostname)) url.hostname = room.address
-  url.search = ''
-  url.searchParams.set('room', room.code)
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   return (
     <div className="shade">
       <section className="panel lobby" role="dialog" aria-label="Co-op room">
         <div className="between">
-          <label>
-            {challenge && roadTrip && route === challenge
-              ? (target === undefined ? 'Daily road trip' : goal(target)) + ' · ' + challenge
-              : 'Co-op · ' + (join ? 'Navigator' : 'Driver')}
-          </label>
-          <button className="icon" aria-label="Close room" onClick={exit}>
+          <h2>
+            {join ? 'Join as navigator' : room.ready ? 'Navigator linked' : 'Invite a friend'}
+          </h2>
+          <button className="icon" autoFocus={!join} aria-label="Close room" onClick={exit}>
             <X size={18} />
           </button>
         </div>
-        <h2>{join ? 'Join a drive' : room.ready ? 'Navigator linked' : 'Invite a friend'}</h2>
-        {room.error && <p role="alert">{room.error}</p>}
+        {challenge && roadTrip && route === challenge && !room.ready && (
+          <div className="challengeName">
+            {target === undefined ? 'Daily road trip' : goal(target)} · {challenge}
+          </div>
+        )}
+        {!join && room.error && <p role="alert">{room.error}</p>}
         {join ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              room.open(pin)
-            }}
-          >
-            <p>Enter the six digits on the driver's screen.</p>
-            <input
-              className="pin"
-              aria-label="Room code"
-              autoFocus
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="000000"
-              pattern="[0-9]{6}"
-              required
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-            />
-            <button className="main full" disabled={pin.length !== 6 || room.pending}>
-              {room.pending ? 'Connecting…' : 'Join room'}
-              <ArrowRight size={18} />
-            </button>
-          </form>
+          <JoinForm room={room} invite={invite} />
         ) : room.ready ? (
           <div className="linked">
-            <div className={'radioTest' + (room.checked ? ' received' : '')} role="status">
-              <Radio size={22} />
-              {room.checked ? 'Practice call received' : 'Radio connected'}
-              {room.checked ? <strong>Slow down</strong> : <span>{room.code}</span>}
-            </div>
+            {room.checked && (
+              <div className="radioTest" role="status">
+                <Radio size={18} /> Practice call received
+              </div>
+            )}
             <div className="modeChoice" role="group" aria-label="Choose game">
               <button aria-pressed={!roadTrip} onClick={() => setTrip(false)}>
                 Classic
@@ -136,9 +236,9 @@ export function Lobby({
                         ? 'Use two letters and two digits'
                         : challenge && route === challenge
                           ? target === undefined
-                            ? 'Resets at midnight IST'
-                            : 'Friend challenge'
-                          : 'Optional · Play a friend’s route'}
+                            ? 'Daily trip resets at midnight IST'
+                            : goal(target)
+                          : 'Leave blank for a random route'}
                     </small>
                   </label>
                   <input
@@ -170,53 +270,7 @@ export function Lobby({
             </button>
           </div>
         ) : room.code ? (
-          <div className="invite">
-            <p>
-              {local
-                ? 'Open this address in a second browser and choose Join room.'
-                : cloudRoom
-                  ? 'Scan on a phone or enter this code in Join room.'
-                  : 'Scan on the same Wi-Fi or join using this code.'}
-            </p>
-            {!local && (
-              <QRCodeSVG
-                value={url.href}
-                title="Scan to join as navigator"
-                size={154}
-                marginSize={4}
-              />
-            )}
-            <div className="code">{room.code}</div>
-            {local ? (
-              <p className="caption">
-                On another device? Run npm run play and open the network address.
-              </p>
-            ) : (
-              <div className="inviteLink">
-                <a href={url.href} target="_blank" rel="noreferrer">
-                  {copyError || !navigator.clipboard ? url.href : 'Open invite'}
-                </a>
-                {navigator.clipboard && (
-                  <button
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(url.href)
-                        setCopied(true)
-                        setCopyError(false)
-                      } catch {
-                        setCopyError(true)
-                      }
-                    }}
-                  >
-                    {copied ? 'Link copied' : 'Copy invite'}
-                  </button>
-                )}
-              </div>
-            )}
-            <div className="waitingRoom" role="status">
-              <Radio size={18} /> Waiting for navigator…
-            </div>
-          </div>
+          <Invitation room={room} />
         ) : room.pending ? (
           <p>Opening room…</p>
         ) : (
@@ -241,7 +295,7 @@ function Route({ info: s }: { info: Snapshot }) {
   const distance = (second ? fog.return : fog.entry) - s.metres
   const status =
     s.phase === 'pause'
-      ? 'Driver paused'
+      ? 'Paused by driver'
       : s.phase === 'ready'
         ? s.retry
           ? 'Second chance'
@@ -331,24 +385,17 @@ function Route({ info: s }: { info: Snapshot }) {
         <b>{status}</b>
         <span>{s.metres < 205 ? (s.dir > 0 ? 'Right' : 'Left') + ' bend' : 'Straight ahead'}</span>
       </div>
-      <div className="bankProgress" aria-label={second ? 'Second fog bank' : 'First fog bank'}>
-        <span className={!second ? 'activeBank' : ''}>01</span>
-        <span className={second ? 'activeBank' : ''}>02</span>
-      </div>
     </div>
   )
 }
 
-function Forecast({ info: s }: { info: Pick<Snapshot, 'speed' | 'limit'> & { metres?: number } }) {
+function Forecast({ info: s }: { info: Pick<Snapshot, 'speed' | 'limit'> }) {
   const { needed, margin } = previewStop(s.speed, s.limit)
   const extent = Math.max(s.limit, needed, 1)
   return (
     <div className={'forecast' + (margin < 0 ? ' short' : '')}>
       <div className="between">
-        <label>
-          {s.metres !== undefined ? (s.metres < fog.update ? 'Bank 1' : 'Bank 2') : 'Fog ahead'} ·{' '}
-          {s.limit} m
-        </label>
+        <label>In fog · {s.limit} m</label>
         <strong>
           {Math.abs(margin).toFixed(1)} m {margin < 0 ? 'short' : 'clear'}
         </strong>
@@ -398,6 +445,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
       />
     )
   const right = (s?.dir ?? 1) > 0
+  const bend = right ? 'Bend right' : 'Bend left'
   const locked = !!sent || s?.phase !== 'drive' || s.seen
   const short = !!s && !s.seen && previewStop(s.speed, s.limit).margin < 0
   return (
@@ -407,7 +455,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
           <button className="icon" aria-label="Leave room" onClick={exit}>
             <ArrowLeft size={17} />
           </button>
-          <label>Navigator · {room.code}</label>
+          <label>Navigator{!s && ' · ' + room.code}</label>
         </div>
         {!s ? (
           <div className="standby">
@@ -416,8 +464,8 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
             </div>
             <h2>You're connected</h2>
             <p>
-              When the forecast says <b>short</b>, call “Slow down”. In Road Trip, say “Take” or
-              “Avoid” and the sign name.
+              Warn the driver when the forecast says <b>short</b>. On a road trip, read each sign
+              instruction aloud.
             </p>
             <div className="practice">
               <label>Radio check · 70 km/h</label>
@@ -440,7 +488,6 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
             </div>
             <div className="caption" role="status">
               Waiting for driver to start
-              {cloudRoom && <span className="via">Linked through AWS API Gateway</span>}
             </div>
           </div>
         ) : (
@@ -451,7 +498,7 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
                 <b>{s.speed} km/h</b>
               </div>
               <div>
-                <label>Visibility now</label>
+                <label>Visible now</label>
                 <b>{s.visibility} m</b>
               </div>
             </div>
@@ -469,62 +516,53 @@ export function Navigator({ room, exit }: { room: Room; exit: () => void }) {
               <Route info={s} />
             )}
             {s.seen ? (
-              <div className="forecast">
-                <label>Driver in control</label>
-                <p>{s.trip ? 'Watch for the team score.' : 'Watch for the braking replay.'}</p>
+              <div className="caption" role="status">
+                Radio off until the next drive
               </div>
             ) : (
-              <Forecast key={s.metres < fog.update ? 1 : 2} info={s} />
-            )}
-            <div className="pings">
-              {!s.trip && (
-                <>
+              <>
+                <Forecast key={s.metres < fog.update ? 1 : 2} info={s} />
+                <div className="pings">
+                  {!s.trip && (
+                    <>
+                      <button
+                        className="minor"
+                        disabled={locked || s.metres >= 205}
+                        onClick={() => alertDriver(bend)}
+                      >
+                        {sent === bend ? (
+                          <Check />
+                        ) : right ? (
+                          <CornerDownRight />
+                        ) : (
+                          <CornerDownLeft />
+                        )}
+                        {bend}
+                      </button>
+                      <button
+                        className="minor"
+                        disabled={locked}
+                        onClick={() => alertDriver('Fog ahead')}
+                      >
+                        {sent === 'Fog ahead' ? <Check /> : <CloudFog />}
+                        Fog ahead
+                      </button>
+                    </>
+                  )}
                   <button
-                    className="minor"
-                    disabled={locked || s.metres >= 205}
-                    onClick={() => alertDriver(right ? 'Bend right' : 'Bend left')}
-                  >
-                    {right ? <CornerDownRight /> : <CornerDownLeft />}Bend{' '}
-                    {right ? 'right' : 'left'}
-                  </button>
-                  <button
-                    className="minor"
+                    className={'main' + (short ? '' : ' standbyBrake')}
                     disabled={locked}
-                    onClick={() => alertDriver('Fog ahead')}
+                    onClick={() => alertDriver('Slow down')}
                   >
-                    <CloudFog />
-                    Fog ahead
+                    {sent === 'Slow down' ? <Check /> : <OctagonAlert />}
+                    Slow down
                   </button>
-                </>
-              )}
-              <button
-                className={'main' + (short ? '' : ' standbyBrake')}
-                disabled={locked}
-                onClick={() => alertDriver('Slow down')}
-              >
-                <OctagonAlert />
-                Slow down
-              </button>
-            </div>
-            <div className="caption" role="status">
-              {s.seen
-                ? 'Warnings closed'
-                : s.phase === 'pause'
-                  ? 'Paused by driver'
-                  : sent
-                    ? 'Sent · ' + sent
-                    : locked
-                      ? 'Waiting for driver'
-                      : s.trip?.clue
-                        ? 'Call the sign or use the radio'
-                        : s.call
-                          ? 'Key call · ' + s.call.text + ' · ' + s.call.speed + ' km/h'
-                          : s.metres < fog.update
-                            ? 'Watch for the next forecast'
-                            : short
-                              ? 'More road needed to stop'
-                              : 'Tap to warn the driver'}
-            </div>
+                </div>
+                <div className="callStatus" role="status">
+                  {sent && (!s.trip || sent === 'Slow down') ? 'Sent · ' + sent : null}
+                </div>
+              </>
+            )}
           </>
         )}
       </section>

@@ -62,6 +62,9 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
         await expect(guide.getByText('Slow down', { exact: true })).toBeInViewport()
         await driver.setViewportSize(size)
         await step(1)
+        await expect(driver.locator('.wheel')).toHaveCount(0)
+        await expect(driver.locator('.lanePair button').first()).toBeInViewport({ ratio: 1 })
+        await expect(driver.locator('.lanePair button').last()).toBeInViewport({ ratio: 1 })
         await save(driver, 'car' + size.width)
       }
       await guide.setViewportSize({ width: 360, height: 720 })
@@ -109,6 +112,7 @@ test('two players call signs, change lanes, swap seats and rematch', async ({
     await step(25)
     await expect(driver.locator('.ticket')).toBeVisible()
     await expect(guide.locator('.ticket')).toBeVisible()
+    await expect(driver.locator('.tripTable .stamped')).toHaveCount(leg + 1)
     await expect(guide.locator('.tripTable')).toHaveText(
       (await driver.locator('.tripTable').textContent())!,
     )

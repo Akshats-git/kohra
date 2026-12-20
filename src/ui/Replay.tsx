@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { loadCardFonts } from './cardFonts'
+import { useState, useEffect, type CSSProperties } from 'react'
 import {
   Play,
   Pause,
@@ -30,12 +31,14 @@ function Lane({
   time,
   title,
   alt = false,
+  recorded = false,
 }: {
   event: Encounter
   run: Run
   time: number
   title: string
   alt?: boolean
+  recorded?: boolean
 }) {
   const pos = run.at(time)
   const done = time >= run.duration
@@ -44,17 +47,20 @@ function Lane({
   const percent = (m: number) => (100 * m) / event.visibility + '%'
   const braking = brake && time >= event.reaction!
   return (
-    <div className={'lane' + (alt ? ' alt' : '')}>
+    <div className={'lane' + (alt ? ' alt' : ' outcome')}>
       <div className="between">
         <b>
-          {title} · {Math.round(toKmh(event.speed))} km/h
+          {title}
+          {(!alt || recorded) && <> · {Math.round(toKmh(event.speed))} km/h</>}
         </b>
         <span className={done ? (run.hit ? 'bad' : 'good') : ''}>
           {done
             ? run.hit
               ? 'Impact at ' + Math.round(toKmh(run.impact)) + ' km/h'
               : run.margin.toFixed(1) + ' m clear'
-            : (braking ? 'Braking' : 'Coasting') + ' · ' + Math.round(toKmh(pos.speed)) + ' km/h'}
+            : braking
+              ? 'Braking · ' + Math.round(toKmh(pos.speed)) + ' km/h'
+              : 'Coasting'}
         </span>
       </div>
       <div className="track" aria-hidden="true">
@@ -179,18 +185,15 @@ function Comparison({
   }, [sending])
   const transport = (
     <div className="transport">
-      <button className="icon" onClick={replay} aria-label="Replay both">
-        <RotateCcw size={16} />
-      </button>
       <button
         className="icon"
         onClick={() => {
           if (finished) replay()
           else setPlaying(!playing)
         }}
-        aria-label={playing ? 'Pause replay' : 'Play replay'}
+        aria-label={finished ? 'Replay both' : playing ? 'Pause replay' : 'Play replay'}
       >
-        {playing ? <Pause size={16} /> : <Play size={16} />}
+        {finished ? <RotateCcw size={18} /> : playing ? <Pause size={18} /> : <Play size={18} />}
       </button>
       <input
         type="range"
@@ -199,6 +202,7 @@ function Comparison({
         max={duration}
         step="any"
         value={t}
+        style={{ '--progress': (duration ? (100 * t) / duration : 0) + '%' } as CSSProperties}
         aria-valuetext={t.toFixed(2) + ' seconds'}
         onChange={(e) => seek(Number(e.target.value))}
       />
@@ -251,31 +255,40 @@ function Comparison({
         <span>Braking</span>
         <b>{event.visibility} m visible</b>
       </div>
-      <Lane run={original} event={event} title={recorded ? 'This drive' : 'Your run'} time={t} />
+      <Lane
+        run={original}
+        event={event}
+        recorded={!!recorded}
+        title={recorded ? 'This drive' : 'Your run'}
+        time={t}
+      />
       <Lane
         run={other}
         event={alternative}
         alt
+        recorded={!!recorded}
         title={
           recorded
             ? 'Last drive'
             : hypothesis
-              ? '1 s delay'
+              ? 'With braking'
               : call?.speed === speed && speed !== Math.round(toKmh(event.speed))
                 ? 'At call'
-                : 'What if'
+                : 'Comparison'
         }
         time={t}
       />
       {transport}
       {recorded ? (
-        <div className="brakeTimes">
-          <span>
-            This drive <b>{brakeLabel(event)}</b>
-          </span>
-          <span>
-            Last drive <b>{brakeLabel(recorded)}</b>
-          </span>
+        <div className="brakeTimes caption">
+          {brakeLabel(event) === brakeLabel(recorded) ? (
+            brakeLabel(event) + ' on both drives'
+          ) : (
+            <>
+              This drive · {brakeLabel(event)}
+              <span>Last drive · {brakeLabel(recorded)}</span>
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -287,6 +300,7 @@ function Comparison({
               min="5"
               max="100"
               value={speed}
+              style={{ '--progress': (100 * (speed - 5)) / 95 + '%' } as CSSProperties}
               onChange={(e) => {
                 setSpeed(Number(e.target.value))
                 seek(duration)
@@ -309,8 +323,7 @@ function Comparison({
               ? 'Hypothetical brake · Second car only'
               : event.reaction === null
                 ? 'Neither car brakes'
-                : 'Same brake delay · ' + event.reaction.toFixed(2) + ' s'}{' '}
-            · 5 m/s² braking
+                : 'Same brake delay · ' + event.reaction.toFixed(2) + ' s'}
           </div>
         </>
       )}
@@ -382,9 +395,6 @@ export function Replay({
 }) {
   const guest = !pair
   const [saveError, setSaveError] = useState(false)
-  useEffect(() => {
-    if (previous) document.fonts.load('italic 800 54px "Barlow Condensed"').catch(() => {})
-  }, [previous])
   const [coach, setCoach] = useState<Review>(() => ({
     lesson: inspect(event).lesson,
     source: 'local',
@@ -415,7 +425,7 @@ export function Replay({
     <div className="shade results">
       <section className="panel report" aria-label="Drive replay">
         <div className="between reportHeader">
-          <label>Braking replay</label>
+          <label>Replay</label>
           {room.activity && room.activity.decisions.length > 0 && (
             <RoomActivity log={room.activity} role={room.role} probe={room.probe} />
           )}
@@ -424,7 +434,8 @@ export function Replay({
               className="icon saveDrives"
               title="Save both recorded drives as a PNG"
               aria-label="Save both recorded drives as a PNG"
-              onClick={() => {
+              onClick={async () => {
+                await loadCardFonts()
                 const url = driveCard(previous, event, call)
                 setSaveError(!url)
                 if (!url) return
@@ -442,25 +453,15 @@ export function Replay({
             <House size={18} />
           </button>
         </div>
-        <div className="outcome">
+        <div className="summary">
           {saveError && <p role="alert">Image export unavailable on this device.</p>}
           <h2>{run.hit ? 'Collision' : 'Stopped in time'}</h2>
-          <div className={run.hit ? 'bad' : 'good'}>
-            {run.hit
-              ? 'Impact at ' + Math.round(toKmh(run.impact)) + ' km/h'
-              : run.margin.toFixed(1) + ' m clear'}
-          </div>
-          <p>
-            {event.reaction === null ? (
-              'You never hit the brake. Your car coasted all the way to the truck.'
-            ) : (
-              <>
-                You travelled <b>{(event.speed * event.reaction).toFixed(1)} m</b> before braking. A
-                full stop needed <b>{run.needed.toFixed(1)} m</b> in total. You had{' '}
-                <b>{event.visibility} m</b>.
-              </>
-            )}
-          </p>
+          {event.reaction !== null && (
+            <p>
+              <b>{(event.speed * event.reaction).toFixed(1)} m</b> before braking ·{' '}
+              <b>{run.needed.toFixed(1)} m</b> to stop
+            </p>
+          )}
           {call && (
             <div className="radioLog">
               <span>
@@ -485,7 +486,7 @@ export function Replay({
         <div className="tip" aria-live="polite">
           <label>
             {coach.source === 'local'
-              ? 'Debrief'
+              ? 'Next time'
               : coach.source === 'lambda'
                 ? 'Debrief · AWS Lambda'
                 : 'Debrief · Amazon Bedrock'}
@@ -496,7 +497,7 @@ export function Replay({
               <span>{coach.line}</span>
             </blockquote>
           )}
-          <p>{lessons[coach.lesson]}</p>
+          {!coach.line && <p>{lessons[coach.lesson]}</p>}
         </div>
         {guest ? (
           <p className="waiting">Waiting for the driver to retry…</p>
@@ -504,9 +505,7 @@ export function Replay({
           <div className="driveChoices">
             <button className="main" onClick={retry}>
               <RotateCcw size={17} />
-              <span>
-                Second chance<small>Same road</small>
-              </span>
+              Second chance
             </button>
             <button className="minor" onClick={again}>
               <Shuffle size={16} />

@@ -32,7 +32,7 @@
   stroke: #d7e8f224;
 }
 .archTitle {
-  font: italic 800 40px var(--head);
+  font: italic 800 40px var(--display);
   letter-spacing: 1.5px;
   fill: #f4f4ec;
 }
@@ -55,7 +55,7 @@
   stroke-width: 1.5;
 }
 .svcTitle {
-  font: 700 23px var(--head);
+  font: 700 23px var(--display);
   letter-spacing: 0.4px;
   fill: #f4f4ec;
 }
@@ -103,40 +103,4 @@
 }
 .flow.teal .flowLabel {
   fill: #90e7cf;
-}
-.footerLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: inherit;
-  font: inherit;
-  text-transform: inherit;
-  letter-spacing: inherit;
-  padding: 6px 0;
-  border-bottom: 1px dashed #ffc05177;
-}
-.footerLink:hover {
-  color: #ffc664;
-}
-.awsLink {
-  margin-top: clamp(16px, 2.6vh, 28px);
-  font: 500 12px/1.4 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 1.1px;
-  color: #d2dce0;
-}
-.awsLink svg {
-  color: var(--amber);
-}
-@media (max-height: 520px) {
-  .awsLink {
-    margin-top: 8px;
-    padding-block: 3px;
-  }
-}
-.standby .caption .via {
-  display: block;
-  margin-top: 4px;
-  color: #90e7cf;
-  font-size: 10px;
 }

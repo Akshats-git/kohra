@@ -1,3 +1,4 @@
+import { loadCardFonts } from './cardFonts'
 import { dailyRoute, type Standing } from '../game/daily'
 import {
   challengeUrl,
@@ -65,8 +66,7 @@ export function DailyRoute({
       disabled={disabled}
       aria-label={'Host daily road trip ' + code}
     >
-      <Route size={17} /> Daily road trip <b>{code}</b>
-      <ArrowRight size={16} />
+      <Route /> Daily road trip <b>{code}</b>
     </button>
   )
 }
@@ -94,17 +94,20 @@ export function TripBrief() {
       <div>
         <Milestone />
         <div>
-          <b>Three legs to Delhi · Swap seats</b>
-          <p>Listen for “Take” or “Avoid”. Tap a sign or press A/D at both gates.</p>
+          <b>Choose a lane at both gates</b>
+          <p>
+            Listen for “Take” or “Avoid”. Tap a sign or use A / D. Each correct choice earns a
+            point.
+          </p>
         </div>
       </div>
       <div>
         <CircleParking />
         <div>
-          <b>Two signs, then a surprise stop</b>
+          <b>Stop before the obstacle</b>
           <p>
-            Hold Space to slow. Tap again at the obstacle. Earn 1 point per sign and 2 per safe
-            stop.
+            Hold the brake to slow down. Tap it when the obstacle appears. A safe stop earns two
+            points.
           </p>
         </div>
       </div>
@@ -140,10 +143,11 @@ export function LanePicker({
   return (
     <div className="lanePicker">
       <div className="between">
-        <span>
-          {stops[trip.leg]} · Gate {i + 1}/2
-        </span>
+        <span>Gate {i + 1} of 2</span>
         <span>{Math.ceil(left)} m to lock</span>
+      </div>
+      <div className="lockMeter">
+        <span style={{ width: (left / toLock(i, i ? gates[i - 1] : 0)) * 100 + '%' }} />
       </div>
       <div className="lanePair">
         {gate.signs.map((name, index) => (
@@ -153,15 +157,15 @@ export function LanePicker({
             aria-label={`${index === 0 ? 'Left' : 'Right'} · ${name}`}
             onClick={() => select(index as Lane)}
           >
-            <kbd>{index === 0 ? 'A' : 'D'}</kbd>
+            {picked === index ? (
+              <Check className="selectedSign" />
+            ) : (
+              <kbd>{index === 0 ? 'A' : 'D'}</kbd>
+            )}
             <Mark name={name} />
             {name}
-            {picked === index && <Check size={17} />}
           </button>
         ))}
-      </div>
-      <div className="lockMeter">
-        <span style={{ width: (left / toLock(i, i ? gates[i - 1] : 0)) * 100 + '%' }} />
       </div>
     </div>
   )
@@ -196,7 +200,7 @@ export function TripClue({
         </span>
         <span>
           {phase === 'pause'
-            ? 'Paused'
+            ? 'Paused by driver'
             : end
               ? 'Final approach'
               : `Gate ${i + 1} · ${Math.max(0, toLock(i, metres))} m`}
@@ -220,7 +224,7 @@ export function TripClue({
             ) : (
               <>
                 <Radio size={17} />
-                Radio “{call}”
+                Send to driver
               </>
             )}
           </button>
@@ -280,7 +284,8 @@ export function TripBoard({
   const run = stopping(event)
   const total = score(t.history)
   const stamp = t.history[t.leg]
-  const Award = last ? Trophy : Flag
+  const roomBest =
+    t.best > 0 ? (total > t.best ? 'New room record!' : 'Room best · ' + t.best + '/12') : null
   const matched = friend && friend.route === t.route ? friend : null
   async function share() {
     if (!t.route) return
@@ -309,12 +314,10 @@ export function TripBoard({
       <section className="panel ticket" aria-label="Road trip score">
         <div className="between">
           <label>
-            <Award size={17} />{' '}
+            <Flag size={17} />{' '}
             {last ? 'Road trip complete' : `Leg ${t.leg + 1} of 3 · ${stops[t.leg]}`}
           </label>
-          <span className="ticketCode">
-            {last && (linked || !advance) ? 'Route · ' + t.route : 'NH 44 · ' + code}
-          </span>
+          <span className="ticketCode">{last && 'Route · ' + t.route}</span>
         </div>
         <div className="between tripTitle">
           <h2>
@@ -349,31 +352,24 @@ export function TripBoard({
             <span>Stop</span>
             <span>Pts</span>
           </div>
-          {stops.map((name, i) => {
-            const record = t.history[i]
-            return (
-              <div key={name} className={record ? 'stamped' : ''}>
-                <b>{name}</b>
-                {[0, 1].map((n) => (
-                  <span key={n}>
-                    {record ? (
-                      record.marks[n] === 1 ? (
-                        <Check aria-label="Correct" />
-                      ) : record.marks[n] === -1 ? (
-                        <X aria-label="Wrong" />
-                      ) : (
-                        'Skip'
-                      )
-                    ) : (
-                      '–'
-                    )}
-                  </span>
-                ))}
-                <span>{record ? (record.clear ? '+2' : 'Hit') : '–'}</span>
-                <b>{record ? points(record) : '–'}</b>
-              </div>
-            )
-          })}
+          {t.history.map((record, i) => (
+            <div key={stops[i]} className="stamped">
+              <b>{stops[i]}</b>
+              {[0, 1].map((n) => (
+                <span key={n}>
+                  {record.marks[n] === 1 ? (
+                    <Check aria-label="Correct" />
+                  ) : record.marks[n] === -1 ? (
+                    <X aria-label="Wrong" />
+                  ) : (
+                    'Skip'
+                  )}
+                </span>
+              ))}
+              <span>{record.clear ? '+2' : 'Hit'}</span>
+              <b>{points(record)}</b>
+            </div>
+          ))}
         </div>
         {last && standing?.route && standing.route === t.route && (
           <div className="routePlace" role="status">
@@ -389,35 +385,28 @@ export function TripBoard({
                     standing.total +
                     ' trips'}
               </strong>
-              <span>
-                {standing.route} · Best {standing.best}/12 · Midnight IST reset
-              </span>
+              <span>Best {standing.best}/12 · Resets at midnight IST</span>
             </div>
           </div>
         )}
-        <div className="swap">
-          <ArrowLeftRight size={21} />
-          <div>
-            <b>
-              {last
-                ? matched
-                  ? challengeVerdict(matched.target, total)
-                  : t.best > 0 && total > t.best
-                    ? 'New room record!'
-                    : `Room best · ${Math.max(total, t.best)}/12`
-                : 'Swap seats'}
-            </b>
-            <p>
-              {!linked && advance
-                ? code
-                  ? 'Reconnect the phone using the room code above.'
-                  : 'Connection lost. Open a new room from the main menu.'
-                : last
-                  ? 'Pass the phone and trade places for a rematch.'
-                  : 'Pass the phone to the driver. Watch for “Avoid” on the next leg.'}
-            </p>
+        {!linked && advance ? (
+          <p role="alert">
+            {code
+              ? 'Reconnect the phone using room ' + code + '.'
+              : 'Connection lost. Open a new room from the main menu.'}
+          </p>
+        ) : !last ? (
+          <div className="swap">
+            <ArrowLeftRight size={21} />
+            <b>Swap seats and pass the phone.</b>
           </div>
-        </div>
+        ) : (
+          (matched || roomBest) && (
+            <div className="swap">
+              <b>{matched ? challengeVerdict(matched.target, total) : roomBest}</b>
+            </div>
+          )
+        )}
         {advance ? (
           <div className="tripNext">
             <button className="main full" disabled={!linked} onClick={() => advance(last)}>
@@ -449,7 +438,8 @@ export function TripBoard({
           {last && (
             <button
               className="textbutton"
-              onClick={() => {
+              onClick={async () => {
+                await loadCardFonts()
                 const url = tripCard(t, award(t))
                 setFailed(!url)
                 if (!url) return

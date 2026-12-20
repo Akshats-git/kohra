@@ -165,7 +165,7 @@ export function Prediction({
       </button>
       <dialog className="panel prediction" ref={dialog} aria-label="Stop or hit?">
         <div className="between">
-          <label>{joined ? 'Two-player prediction' : 'Prediction'} · One pick</label>
+          <label>{joined ? 'Two-player prediction' : 'Prediction'}</label>
           <button
             className="icon"
             aria-label="Close prediction"
@@ -178,7 +178,7 @@ export function Prediction({
         <p>
           {assumed
             ? 'This scenario uses a hypothetical one-second delay.'
-            : 'Same fog and brake delay as your drive, with a new entry speed.'}
+            : 'Same fog and brake delay, new speed.'}
         </p>
         <div className="guessNumbers">
           <span>
@@ -218,7 +218,7 @@ export function Prediction({
                     ? peer + ' has chosen. Make your pick to reveal both.'
                     : joined
                       ? 'Your friend sees your choice once you both pick.'
-                      : 'Will the car stop before it reaches the truck?'}
+                      : 'Choose the outcome before the replay starts.'}
             </p>
           )}
         </div>

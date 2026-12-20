@@ -14,6 +14,46 @@ async function downloadCard(page: Page) {
   return bytes
 }
 
+test('the play menu fits short and narrow screens and closes overlays with Escape', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const play = page.getByRole('navigation', { name: 'Play' })
+  await expect(play.getByRole('button', { name: 'Host a drive' })).toBeEnabled()
+  await page.evaluate(() => document.fonts.ready)
+  const title = page.getByRole('heading', { name: 'Kohra' })
+  await title.getByRole('img').evaluate((image: HTMLImageElement) => image.decode())
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+    [1024, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(play.getByRole('button').first()).toHaveAccessibleName(
+      width === 320 ? 'Join room' : 'Host a drive',
+    )
+    await expect(title).toBeInViewport({ ratio: 1 })
+    for (const name of ['Host a drive', 'Join room', 'Drive solo', 'Host daily road trip']) {
+      await expect(play.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  const join = play.getByRole('button', { name: 'Join room' })
+  await expect(join).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Room code')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(join).toBeFocused()
+  for (const name of ['How to play', 'Join room', 'Host a drive']) {
+    await page.getByRole('button', { name }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(play).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(play).toBeVisible()
+  }
+})
+
 test('solo keyboard, pause, stop, replay and retry', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -93,14 +133,22 @@ test('co-op host, code and link join, navigator control and shared crash', async
   const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   await guest.goto('/')
   await guest.getByText('Join room').tap()
-  await guest.getByLabel('Room code').fill('000000')
+  await guest.getByLabel('Room code').fill('000-000')
+  await expect(guest.getByLabel('Room code')).toHaveValue('000000')
   await guest.getByRole('dialog').getByRole('button', { name: 'Join room' }).tap()
   await expect(guest.getByRole('alert')).toContainText('not found')
+  await expect(guest.getByLabel('Room code')).toBeFocused()
   await page.goto('/')
   await page.getByText('Host a drive').click()
   await expect(page.locator('.code')).toHaveText(/^\d{6}$/)
   const code = await page.locator('.code').innerText()
-  await guest.getByLabel('Room code').fill(code)
+  await expect(page.locator('.inviteLink a')).toHaveAttribute(
+    'href',
+    new RegExp('\\?room=' + code + '$'),
+  )
+  await guest.keyboard.type(code)
+  await expect(guest.getByLabel('Room code')).toHaveValue(code)
+  await expect(guest.getByRole('alert')).toBeHidden()
   await guest.getByRole('dialog').getByRole('button', { name: 'Join room' }).tap()
   await expect(guest.getByText("You're connected")).toBeVisible()
   await expect(page.getByText('Navigator linked')).toBeVisible()
